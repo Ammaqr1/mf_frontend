@@ -14,6 +14,7 @@ import {
   DrawerTrigger,
 } from '@/components/ui/drawer'
 import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -92,6 +93,12 @@ export function AccountsPage() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     setError('')
+
+    if (!form.name.trim() || !form.broker.trim() || !form.login.trim() || !form.password || !form.server.trim()) {
+      setError('All fields are required')
+      return
+    }
+
     setSubmitting(true)
     try {
       await createAccount({
@@ -221,9 +228,8 @@ export function AccountsPage() {
                 </div>
                 <div className="grid gap-1.5">
                   <Label htmlFor="account-password">Password</Label>
-                  <Input
+                  <PasswordInput
                     id="account-password"
-                    type="password"
                     value={form.password}
                     onChange={(e) =>
                       setForm((p) => ({ ...p, password: e.target.value }))
@@ -249,7 +255,17 @@ export function AccountsPage() {
                 </p>
               </div>
               <DrawerFooter>
-                <Button type="submit" disabled={submitting}>
+                <Button
+                  type="submit"
+                  disabled={
+                    submitting ||
+                    !form.name.trim() ||
+                    !form.broker.trim() ||
+                    !form.login.trim() ||
+                    !form.password ||
+                    !form.server.trim()
+                  }
+                >
                   {submitting ? 'Creating…' : 'Create'}
                 </Button>
                 <DrawerClose asChild>

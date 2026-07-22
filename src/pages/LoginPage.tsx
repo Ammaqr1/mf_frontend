@@ -5,6 +5,7 @@ import { AuthLayout } from '@/components/AuthLayout'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { PasswordInput } from '@/components/ui/password-input'
 import { Label } from '@/components/ui/label'
 import { useAuth } from '@/context/AuthContext'
 
@@ -23,6 +24,16 @@ export function LoginPage() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
     setError('')
+
+    if (!email.trim()) {
+      setError('Email is required')
+      return
+    }
+    if (!password) {
+      setError('Password is required')
+      return
+    }
+
     setSubmitting(true)
     try {
       await login(email.trim(), password)
@@ -71,9 +82,8 @@ export function LoginPage() {
 
         <div className="grid gap-2">
           <Label htmlFor="password">Password</Label>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             name="password"
             autoComplete="current-password"
             value={password}
@@ -83,7 +93,11 @@ export function LoginPage() {
           />
         </div>
 
-        <Button type="submit" className="w-full" disabled={submitting}>
+        <Button
+          type="submit"
+          className="w-full"
+          disabled={submitting || !email.trim() || !password}
+        >
           {submitting ? 'Signing in…' : 'Sign in'}
         </Button>
       </form>
