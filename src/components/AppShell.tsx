@@ -19,7 +19,7 @@ export function AppShell({ children, title }: AppShellProps) {
             to="/app"
             className="font-[family-name:var(--font-display)] text-xl font-extrabold tracking-tight"
           >
-            FXFolio
+            Bot360
           </Link>
           <nav className="hidden items-center gap-4 text-sm sm:flex">
             <Link to="/app/portfolio" className="text-muted-foreground hover:text-foreground">

@@ -19,8 +19,8 @@ const API_BASE =
     : (import.meta.env.VITE_API_PROD_BASE_URL ?? '')
 
 
-export const ACCESS_TOKEN_KEY = 'fxfolio_access_token'
-export const REFRESH_TOKEN_KEY = 'fxfolio_refresh_token'
+export const ACCESS_TOKEN_KEY = 'bot360_access_token'
+export const REFRESH_TOKEN_KEY = 'bot360_refresh_token'
 
 
 export function getAccessToken() {

@@ -30,7 +30,7 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
 
         <div className="relative z-10 max-w-md space-y-5">
           <p className="font-[family-name:var(--font-display)] text-5xl font-extrabold tracking-tight">
-            FXFolio
+            Bot360
           </p>
           <h1 className="font-[family-name:var(--font-display)] text-3xl font-bold tracking-tight text-balance">
             Add strategies.
@@ -48,7 +48,7 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
       <section className="flex items-center justify-center bg-background px-6 py-10">
         <div className="w-full max-w-md animate-in fade-in slide-in-from-bottom-3 duration-700">
           <p className="mb-6 font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight text-foreground lg:hidden">
-            FXFolio
+            Bot360
           </p>
 
           <Card className="border-border/80 shadow-none">
