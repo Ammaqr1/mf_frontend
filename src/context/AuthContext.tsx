@@ -18,9 +18,10 @@ import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY } from '../api/client'
 type AuthContextValue = {
   user: User | null
   isLoading: boolean
-  login: (email: string, password: string) => Promise<void>
-  signup: (name: string, email: string, password: string) => Promise<void>
+  login: (email: string, password: string) => Promise<User>
+  signup: (name: string, email: string, password: string) => Promise<User>
   logout: () => void
+  refreshUser: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -60,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const data = await loginRequest(email, password)
     storeTokens(data.tokens.access_token, data.tokens.refresh_token)
     setUser(data.user)
+    return data.user
   }, [])
 
   const signup = useCallback(
@@ -67,6 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const data = await signupRequest(name, email, password)
       storeTokens(data.tokens.access_token, data.tokens.refresh_token)
       setUser(data.user)
+      return data.user
     },
     [],
   )
@@ -76,9 +79,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null)
   }, [])
 
+  const refreshUser = useCallback(async () => {
+    const token = localStorage.getItem(ACCESS_TOKEN_KEY)
+    if (!token) {
+      setUser(null)
+      return
+    }
+    const profile = await fetchMe(token)
+    setUser(profile)
+  }, [])
+
   const value = useMemo(
-    () => ({ user, isLoading, login, signup, logout }),
-    [user, isLoading, login, signup, logout],
+    () => ({ user, isLoading, login, signup, logout, refreshUser }),
+    [user, isLoading, login, signup, logout, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

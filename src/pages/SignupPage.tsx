@@ -19,7 +19,7 @@ export function SignupPage() {
   const [submitting, setSubmitting] = useState(false)
 
   if (!isLoading && user) {
-    return <Navigate to="/app" replace />
+    return <Navigate to={user.email_verified ? '/app' : '/verify-email'} replace />
   }
 
   async function onSubmit(event: FormEvent) {
@@ -41,8 +41,8 @@ export function SignupPage() {
 
     setSubmitting(true)
     try {
-      await signup(name.trim(), email.trim(), password)
-      navigate('/app', { replace: true })
+      const newUser = await signup(name.trim(), email.trim(), password)
+      navigate(newUser.email_verified ? '/app' : '/verify-email', { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Signup failed')
     } finally {

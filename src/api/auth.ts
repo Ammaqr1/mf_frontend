@@ -25,3 +25,17 @@ export function fetchMe(accessToken: string) {
     },
   })
 }
+
+export function verifyEmail(token: string) {
+  return apiRequest<User>('/api/v1/auth/verify-email', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  })
+}
+
+export function resendVerificationEmail() {
+  return apiRequest<{ message: string }>('/api/v1/auth/resend-verification', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  }, true)
+}
