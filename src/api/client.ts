@@ -11,9 +11,17 @@ type ApiFailure = {
   }
 }
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
+
+const viteEnv = import.meta.env.VITE_ENV ?? 'development'
+const API_BASE =
+  viteEnv === 'development'
+    ? (import.meta.env.VITE_API_DEV_BASE_URL ?? '')
+    : (import.meta.env.VITE_API_PROD_BASE_URL ?? '')
+
+
 export const ACCESS_TOKEN_KEY = 'fxfolio_access_token'
 export const REFRESH_TOKEN_KEY = 'fxfolio_refresh_token'
+
 
 export function getAccessToken() {
   return localStorage.getItem(ACCESS_TOKEN_KEY)
