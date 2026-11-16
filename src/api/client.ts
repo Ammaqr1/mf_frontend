@@ -1,63 +1,101 @@
-type ApiSuccess<T> = {
-  success: true
-  data: T
-}
-
-type ApiFailure = {
-  success: false
-  error: {
-    code: string
-    message: string
-  }
-}
-
-
 const viteEnv = import.meta.env.VITE_ENV ?? 'development'
+
 const API_BASE =
+(
   viteEnv === 'development'
     ? (import.meta.env.VITE_API_DEV_BASE_URL ?? '')
     : (import.meta.env.VITE_API_PROD_BASE_URL ?? '')
+).replace(/\/$/, '')
 
+// Shared promise prevents simultaneous refresh requests.
+let refreshPromise: Promise<boolean> | null = null
 
-export const ACCESS_TOKEN_KEY = 'bot360_access_token'
-export const REFRESH_TOKEN_KEY = 'bot360_refresh_token'
+async function refreshAccessToken(): Promise<boolean> {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const response = await fetch(
+          `${API_BASE}/api/v1/auth/refresh`,
+          {
+            method: 'POST',
+            credentials: 'include',
+          },
+        )
 
+        return response.ok
+      } catch {
+        return false
+      } finally {
+        refreshPromise = null
+      }
+    })()
+  }
 
-export function getAccessToken() {
-  return localStorage.getItem(ACCESS_TOKEN_KEY)
+  return refreshPromise
+}
+
+function isAuthEndpoint(path: string): boolean {
+  return [
+    '/auth/login',
+    '/auth/signup',
+    '/auth/refresh',
+    '/auth/logout',
+  ].some((endpoint) => path.includes(endpoint))
+}
+
+function getErrorMessage(body: any): string {
+  return (
+    body?.detail ??
+    body?.error?.message ??
+    body?.message ??
+    'Something went wrong. Please try again.'
+  )
 }
 
 export async function apiRequest<T>(
   path: string,
   init: RequestInit = {},
-  auth = false,
+  retry = true,
 ): Promise<T> {
   const headers = new Headers(init.headers)
+
   if (!headers.has('Content-Type') && init.body) {
     headers.set('Content-Type', 'application/json')
-  }
-  if (auth) {
-    const token = getAccessToken()
-    if (!token) {
-      throw new Error('You must be signed in')
-    }
-    headers.set('Authorization', `Bearer ${token}`)
   }
 
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers,
+    credentials: 'include',
   })
 
-  const body = (await response.json()) as ApiSuccess<T> | ApiFailure
+  // Access token may have expired.
+  if (
+    response.status === 401 &&
+    retry &&
+    !isAuthEndpoint(path)
+  ) {
+    const refreshed = await refreshAccessToken()
 
-  if (!response.ok || !body.success) {
-    const message =
-      !body.success && body.error?.message
-        ? body.error.message
-        : 'Something went wrong. Please try again.'
-    throw new Error(message)
+    if (refreshed) {
+      // Retry the original request only once.
+      return apiRequest<T>(path, init, false)
+    }
+
+    // Tell AuthContext that the session has expired.
+    window.dispatchEvent(new Event('auth:session-expired'))
   }
 
-  return body.data
+  if (response.status === 204) {
+    return undefined as T
+  }
+
+  const body = await response.json().catch(() => null)
+
+  if (!response.ok) {
+    throw new Error(getErrorMessage(body))
+  }
+
+  return body as T
 }
+

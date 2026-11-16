@@ -11,81 +11,79 @@ import {
   fetchMe,
   login as loginRequest,
   signup as signupRequest,
+  logout as logoutRequest,
   type User,
 } from '../api/auth'
-import { ACCESS_TOKEN_KEY, REFRESH_TOKEN_KEY } from '../api/client'
+
 
 type AuthContextValue = {
   user: User | null
   isLoading: boolean
   login: (email: string, password: string) => Promise<User>
   signup: (name: string, email: string, password: string) => Promise<User>
-  logout: () => void
+  logout: () => Promise<void>
   refreshUser: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-function storeTokens(access: string, refresh: string) {
-  localStorage.setItem(ACCESS_TOKEN_KEY, access)
-  localStorage.setItem(REFRESH_TOKEN_KEY, refresh)
-}
-
-function clearTokens() {
-  localStorage.removeItem(ACCESS_TOKEN_KEY)
-  localStorage.removeItem(REFRESH_TOKEN_KEY)
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
+  // Check whether an existing session is valid.
   useEffect(() => {
-    const token = localStorage.getItem(ACCESS_TOKEN_KEY)
-    if (!token) {
-      setIsLoading(false)
-      return
-    }
-
-    fetchMe(token)
+    fetchMe()
       .then(setUser)
-      .catch(() => {
-        clearTokens()
-        setUser(null)
-      })
+      .catch(() => setUser(null))
       .finally(() => setIsLoading(false))
   }, [])
+
+  useEffect(() => {
+    const handleSessionExpired = () => {
+      setUser(null)
+    }
+  
+    window.addEventListener(
+      'auth:session-expired',
+      handleSessionExpired,
+    )
+  
+    return () => {
+      window.removeEventListener(
+        'auth:session-expired',
+        handleSessionExpired,
+      )
+    }
+  }, [])
+
 
 
   const login = useCallback(async (email: string, password: string) => {
     const data = await loginRequest(email, password)
-    storeTokens(data.tokens.access_token, data.tokens.refresh_token)
-    setUser(data.user)
-    return data.user
+    setUser(data)
+    return data
   }, [])
 
   const signup = useCallback(
     async (name: string, email: string, password: string) => {
       const data = await signupRequest(name, email, password)
-      storeTokens(data.tokens.access_token, data.tokens.refresh_token)
       setUser(data.user)
       return data.user
     },
     [],
   )
 
-  const logout = useCallback(() => {
-    clearTokens()
-    setUser(null)
+  const logout = useCallback(async() => {
+    try {
+      await logoutRequest()
+    } finally {
+    setUser(null)}
   }, [])
 
   const refreshUser = useCallback(async () => {
-    const token = localStorage.getItem(ACCESS_TOKEN_KEY)
-    if (!token) {
-      setUser(null)
-      return
-    }
-    const profile = await fetchMe(token)
+    const profile = await fetchMe()
     setUser(profile)
   }, [])
 

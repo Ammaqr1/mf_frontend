@@ -3,9 +3,6 @@ export type User = {
   name: string
   email: string
   email_verified: boolean
-  is_active: boolean
-  created_at: string | null
-  updated_at: string | null
 }
 
 export type AuthTokens = {

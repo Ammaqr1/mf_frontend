@@ -11,18 +11,27 @@ export function signup(name: string, email: string, password: string) {
 }
 
 export function login(email: string, password: string) {
-  return apiRequest<AuthPayload>('/api/v1/auth/login', {
+  return apiRequest<User>('/api/v1/auth/login', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
   })
 }
 
-export function fetchMe(accessToken: string) {
+export function fetchMe() {
   return apiRequest<User>('/api/v1/auth/me', {
     method: 'GET',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
+  })
+}
+
+export function refreshSession() {
+  return apiRequest<User>('/api/v1/auth/refresh', {
+    method: 'POST',
+  })
+}
+
+export function logout() {
+  return apiRequest<void>('/api/v1/auth/logout', {
+    method: 'POST',
   })
 }
 
@@ -37,5 +46,5 @@ export function resendVerificationEmail() {
   return apiRequest<{ message: string }>('/api/v1/auth/resend-verification', {
     method: 'POST',
     body: JSON.stringify({}),
-  }, true)
+  })
 }

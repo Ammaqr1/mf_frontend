@@ -9,16 +9,22 @@ import { PortfolioPage } from './pages/PortfolioPage'
 import { SignupPage } from './pages/SignupPage'
 import { StrategiesPage } from './pages/StrategiesPage'
 import { StrategyTypesPage } from './pages/StrategyTypesPage'
-import { VerifyEmailPage } from './pages/VerifyEmailPage'
+// import { VerifyEmailPage } from './pages/VerifyEmailPage'
+
+import {
+  SidebarProvider,
+  SidebarInset,
+  SidebarTrigger,
+} from '@/components/ui/sidebar'
 
 export default function App() {
   return (
     <AuthProvider>
       <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="/" element={<Navigate to="/app" replace />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
-        <Route path="/verify-email" element={<VerifyEmailPage />} />
+        {/* <Route path="/verify-email" element={<VerifyEmailPage />} /> */}
         <Route
           path="/app"
           element={

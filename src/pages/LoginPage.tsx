@@ -17,9 +17,6 @@ export function LoginPage() {
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  if (!isLoading && user) {
-    return <Navigate to={user.email_verified ? '/app' : '/verify-email'} replace />
-  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -37,8 +34,8 @@ export function LoginPage() {
     setSubmitting(true)
     try {
       const loggedInUser = await login(email.trim(), password)
-      navigate(loggedInUser.email_verified ? '/app' : '/verify-email', {
-        replace: true,
+      navigate(loggedInUser.email_verified ? '/app' : '/app', {
+        replace: false,
       })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed')

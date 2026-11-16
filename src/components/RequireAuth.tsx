@@ -26,9 +26,9 @@ export function RequireAuth({
     return <Navigate to="/login" replace state={{ from: location.pathname }} />
   }
 
-  if (requireVerified && !user.email_verified) {
-    return <Navigate to="/verify-email" replace />
-  }
+  // if (requireVerified && !user.email_verified) {
+  //   return <Navigate to="/verify-email" replace />
+  // }
 
   return children
 }
