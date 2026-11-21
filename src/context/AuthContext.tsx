@@ -68,9 +68,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signup = useCallback(
     async (name: string, email: string, password: string) => {
-      const data = await signupRequest(name, email, password)
-      setUser(data.user)
-      return data.user
+      await signupRequest(name, email, password)
+      // Signup doesn't set session cookies, so log in right after.
+      const data = await loginRequest(email, password)
+      setUser(data)
+      return data
     },
     [],
   )

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
+import logo from '@/assets/sql_logo.jpeg'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/context/AuthContext'
 
@@ -17,9 +18,10 @@ export function AppShell({ children, title }: AppShellProps) {
         <div className="flex items-center gap-6">
           <Link
             to="/app"
-            className="font-[family-name:var(--font-display)] text-xl font-extrabold tracking-tight"
+            className="flex items-center gap-2.5 font-[family-name:var(--font-display)] text-xl font-extrabold tracking-tight"
           >
-            Bot360
+            <img src={logo} alt="Square League" className="size-8 rounded-md object-cover" />
+            Finsights
           </Link>
           <nav className="hidden items-center gap-4 text-sm sm:flex">
             <Link to="/app/portfolio" className="text-muted-foreground hover:text-foreground">

@@ -44,6 +44,14 @@ function isAuthEndpoint(path: string): boolean {
 }
 
 function getErrorMessage(body: any): string {
+  if (Array.isArray(body?.detail)) {
+    return body.detail
+      .map((d: any) => {
+        const field = Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : ''
+        return field ? `${field}: ${d.msg}` : d.msg
+      })
+      .join('; ')
+  }
   return (
     body?.detail ??
     body?.error?.message ??

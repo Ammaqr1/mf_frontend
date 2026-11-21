@@ -4,7 +4,7 @@ import type { AuthPayload, User } from './types'
 export type { AuthPayload, User } from './types'
 
 export function signup(name: string, email: string, password: string) {
-  return apiRequest<AuthPayload>('/api/v1/auth/signup', {
+  return apiRequest<User>('/api/v1/auth/signup', {
     method: 'POST',
     body: JSON.stringify({ name, email, password }),
   })

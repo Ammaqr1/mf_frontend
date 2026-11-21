@@ -154,7 +154,7 @@ export function VerifyEmailPage() {
         <div className="flex items-start gap-3 rounded-lg border border-border/80 bg-muted/30 p-4">
           <MailIcon className="mt-0.5 size-5 shrink-0 text-primary" />
           <p className="text-sm leading-relaxed text-muted-foreground">
-            Open the email from Bot360 and click the verification button. The link
+            Open the email from Finsights and click the verification button. The link
             expires in 24 hours.
           </p>
         </div>

@@ -18,9 +18,9 @@ export function SignupPage() {
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
-  // if (!isLoading && user) {
-  //   return <Navigate to={user.email_verified ? '/app' : '/verify-email'} replace />
-  // }
+  if (!isLoading && user) {
+    return <Navigate to="/app" replace />
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
@@ -34,15 +34,23 @@ export function SignupPage() {
       setError('Email is required')
       return
     }
+    if (name.trim().length < 2) {
+      setError('Name must be at least 2 characters')
+      return
+    }
     if (!password) {
       setError('Password is required')
+      return
+    }
+    if (password.length < 12) {
+      setError('Password must be at least 12 characters')
       return
     }
 
     setSubmitting(true)
     try {
-      const newUser = await signup(name.trim(), email.trim(), password)
-      // navigate(newUser.email_verified ? '/app' : '/verify-email', { replace: true })
+      await signup(name.trim(), email.trim(), password)
+      navigate('/app', { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Signup failed')
     } finally {
