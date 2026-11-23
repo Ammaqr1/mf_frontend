@@ -27,6 +27,12 @@ export function AppShell({ children, title }: AppShellProps) {
             <Link to="/app/portfolio" className="text-muted-foreground hover:text-foreground">
               Portfolio
             </Link>
+            <Link to="/app/users" className="text-muted-foreground hover:text-foreground">
+              Users
+            </Link>
+            <Link to="/app/documents"className="text-muted-foreground hover:text-foreground">
+              Documents
+            </Link>
             <Link to="/app/activity" className="text-muted-foreground hover:text-foreground">
               Activity
             </Link>

@@ -3,7 +3,10 @@ import { AuthProvider } from './context/AuthContext'
 import { RequireAuth } from './components/RequireAuth'
 import { AccountsPage } from './pages/AccountsPage'
 import { ActivityPage } from './pages/ActivityPage'
+import { DocumentsPage } from './pages/DocumentsPage'
 import { HomePage } from './pages/HomePage'
+import { InvestorsPage } from './pages/InvestorsPage'
+import { InvestorDetailPage } from './pages/InvestorDetailPage'
 import { LoginPage } from './pages/LoginPage'
 import { PortfolioPage } from './pages/PortfolioPage'
 import { SignupPage } from './pages/SignupPage'
@@ -38,6 +41,30 @@ export default function App() {
           element={
             <RequireAuth>
               <PortfolioPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/app/users"
+          element={
+            <RequireAuth>
+              <InvestorsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/app/users/:id"
+          element={
+            <RequireAuth>
+              <InvestorDetailPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/app/documents"
+          element={
+            <RequireAuth>
+              <DocumentsPage />
             </RequireAuth>
           }
         />
