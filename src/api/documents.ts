@@ -1,4 +1,5 @@
 import { apiRequest } from './client'
+import type { Page } from '@/components/Pagination'
 
 export type UploadUrl = {
   document_id: string
@@ -20,8 +21,12 @@ export type DocumentItem = {
   verified_at: string | null
 }
 
-export function listDocuments() {
-  return apiRequest<DocumentItem[]>('/api/v1/documents', { method: 'GET' }, true)
+export function listDocuments(page = 1, perPage = 10) {
+  return apiRequest<Page<DocumentItem>>(
+    `/api/v1/documents?page=${page}&per_page=${perPage}`,
+    { method: 'GET' },
+    true,
+  )
 }
 
 export function getUploadUrl(filename: string, password?: string) {

@@ -1,4 +1,5 @@
 import { apiRequest } from './client'
+import type { Page } from '@/components/Pagination'
 
 export type InvestorSummary = {
   id: string
@@ -46,8 +47,12 @@ export type InvestorDetail = InvestorSummary & {
   transactions: Transaction[]
 }
 
-export function listInvestors() {
-  return apiRequest<InvestorSummary[]>('/api/v1/users', { method: 'GET' }, true)
+export function listInvestors(page = 1, perPage = 10) {
+  return apiRequest<Page<InvestorSummary>>(
+    `/api/v1/users?page=${page}&per_page=${perPage}`,
+    { method: 'GET' },
+    true,
+  )
 }
 
 export function getInvestor(id: string) {

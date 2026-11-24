@@ -106,7 +106,7 @@ export function InvestorDetailPage() {
           label="Gain / loss"
           value={`${gain >= 0 ? '+' : ''}${inr(gain)}`}
           sub={`${pct.toFixed(1)}%`}
-          tone={gain >= 0 ? 'text-green-600' : 'text-red-600'}
+          tone={gain >= 0 ? 'text-green-400' : 'text-red-400'}
         />
         <Kpi label="Schemes" value={String(data.holdings_count)} />
       </div>
@@ -194,7 +194,7 @@ export function InvestorDetailPage() {
                     <TableCell className="text-right">{h.nav_inr?.toFixed(2) ?? '—'}</TableCell>
                     <TableCell className="text-right">{inr(h.total_cost)}</TableCell>
                     <TableCell className="text-right">{inr(h.market_value)}</TableCell>
-                    <TableCell className={`text-right ${g >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                    <TableCell className={`text-right ${g >= 0 ? 'text-green-400' : 'text-red-400'}`}>
                       {p.toFixed(1)}%
                     </TableCell>
                   </TableRow>
@@ -229,7 +229,7 @@ export function InvestorDetailPage() {
                   </TableCell>
                   <TableCell className="text-right">{t.units?.toFixed(3) ?? '—'}</TableCell>
                   <TableCell
-                    className={`text-right ${(t.amount_inr ?? 0) >= 0 ? 'text-green-600' : 'text-red-600'}`}
+                    className={`text-right ${(t.amount_inr ?? 0) >= 0 ? 'text-green-400' : 'text-red-400'}`}
                   >
                     {inr(t.amount_inr)}
                   </TableCell>

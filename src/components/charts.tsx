@@ -1,13 +1,13 @@
 // Small dependency-free SVG charts.
 export const PALETTE = [
-  '#2563eb',
-  '#16a34a',
-  '#f59e0b',
-  '#9333ea',
-  '#e11d48',
-  '#0891b2',
-  '#65a30d',
-  '#ea580c',
+  '#b39d6b',
+  '#8a7648',
+  '#e6d5a8',
+  '#6C5E40',
+  '#c9a66b',
+  '#a08c5a',
+  '#d8c48f',
+  '#7d6a3f',
 ]
 
 export const inr = (n: number | null | undefined) =>

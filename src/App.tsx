@@ -1,24 +1,14 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { RequireAuth } from './components/RequireAuth'
-import { AccountsPage } from './pages/AccountsPage'
-import { ActivityPage } from './pages/ActivityPage'
+import { AdminPage } from './pages/AdminPage'
 import { DocumentsPage } from './pages/DocumentsPage'
 import { HomePage } from './pages/HomePage'
 import { InvestorsPage } from './pages/InvestorsPage'
 import { InvestorDetailPage } from './pages/InvestorDetailPage'
 import { LoginPage } from './pages/LoginPage'
-import { PortfolioPage } from './pages/PortfolioPage'
 import { SignupPage } from './pages/SignupPage'
-import { StrategiesPage } from './pages/StrategiesPage'
-import { StrategyTypesPage } from './pages/StrategyTypesPage'
 // import { VerifyEmailPage } from './pages/VerifyEmailPage'
-
-import {
-  SidebarProvider,
-  SidebarInset,
-  SidebarTrigger,
-} from '@/components/ui/sidebar'
 
 export default function App() {
   return (
@@ -36,14 +26,7 @@ export default function App() {
             </RequireAuth>
           }
         />
-        <Route
-          path="/app/portfolio"
-          element={
-            <RequireAuth>
-              <PortfolioPage />
-            </RequireAuth>
-          }
-        />
+
         <Route
           path="/app/users"
           element={
@@ -69,38 +52,14 @@ export default function App() {
           }
         />
         <Route
-          path="/app/activity"
+          path="/app/admin"
           element={
             <RequireAuth>
-              <ActivityPage />
+              <AdminPage />
             </RequireAuth>
           }
         />
-        <Route
-          path="/app/accounts"
-          element={
-            <RequireAuth>
-              <AccountsPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/app/strategy-types"
-          element={
-            <RequireAuth>
-              <StrategyTypesPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/app/strategy-types/:strategyTypeId/strategies"
-          element={
-            <RequireAuth>
-              <StrategiesPage />
-            </RequireAuth>
-          }
-        />
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="*"element={<Navigate to="/login" replace />} />
       </Routes>
     </AuthProvider>
   )
