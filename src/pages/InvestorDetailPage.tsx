@@ -20,7 +20,69 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { getInvestor, type InvestorDetail } from '@/api/investors'
+import { getInvestor, type Holding, type InvestorDetail } from '@/api/investors'
+
+const HORIZONS = [
+  { key: '1y', years: 1, label: '1Y' },
+  { key: '3y', years: 3, label: '3Y' },
+  { key: '5y', years: 5, label: '5Y' },
+] as const
+
+// Fund return over the horizon: absolute for 1Y, annualised (CAGR) for 3Y/5Y,
+// matching how AMFI reports the benchmark. null if the old NAV is missing.
+function fundReturn(h: Holding, key: '1y' | '3y' | '5y', years: number): number | null {
+  const past = h[`fund_${key}_close`]
+  if (!past || !h.nav_inr) return null
+  return (Math.pow(h.nav_inr / past, 1 / years) - 1) * 100
+}
+
+const BAND = 1.0 // pp: within ±BAND of the benchmark counts as in-line
+const NEAR = 0.25 // pp: flag funds whose diff is within NEAR of ±BAND
+
+type Bucket = 'Outperformed' | 'In-line' | 'Underperformed'
+const BUCKET_COLORS: Record<Bucket, string> = {
+  Outperformed: '#16a34a',
+  'In-line': '#d4a017',
+  Underperformed: '#e11d48',
+}
+
+type Merged = { name: string; value: number; h: Holding }
+
+// One row per fund (folios of the same ISIN are combined, value summed).
+function mergeFunds(holdings: Holding[]): Merged[] {
+  const m = new Map<string, Merged>()
+  holdings.forEach((h) => {
+    const key = h.isin ?? h.scheme_name ?? h.id
+    const cur = m.get(key)
+    const v = h.market_value ?? 0
+    if (cur) cur.value += v
+    else m.set(key, { name: h.scheme_name ?? 'Unknown', value: v, h })
+  })
+  return [...m.values()]
+}
+
+function bucketsFor(funds: Merged[], key: '1y' | '3y' | '5y', years: number) {
+  const value: Record<Bucket, number> = { Outperformed: 0, 'In-line': 0, Underperformed: 0 }
+  let notRated = 0
+  const near: { name: string; diff: number }[] = []
+  funds.forEach((f) => {
+    const fr = fundReturn(f.h, key, years)
+    const br = f.h[`benchmark_return_${key}`]
+    if (fr == null || br == null) {
+      notRated += f.value
+      return
+    }
+    const diff = fr - br
+    const b: Bucket = diff > BAND ? 'Outperformed' : diff < -BAND ? 'Underperformed' : 'In-line'
+    value[b] += f.value
+    if (Math.abs(Math.abs(diff) - BAND) <= NEAR) near.push({ name: f.name, diff })
+  })
+  const rated = value.Outperformed + value['In-line'] + value.Underperformed
+  return { value, rated, notRated, near }
+}
+
+const pctText =(v: number | null) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`)
+const tone = (v: number | null) => (v == null ? '' : v >= 0 ? 'text-green-400' : 'text-red-400')
 
 const fmtDate = (s: string | null) =>
   s ? new Date(s).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
@@ -45,6 +107,11 @@ export function InvestorDetailPage() {
   const charts = useMemo(() => {
     if (!data) return null
     const byCategory = sumBy(data.holdings, (h) => h.scheme_category ?? 'Other', (h) => h.market_value ?? 0)
+    const bySubCategory = sumBy(
+      data.holdings,
+      (h) => h.sub_scheme_category ?? 'Other',
+      (h) => h.market_value ?? 0,
+    )
     const byAmc = sumBy(data.holdings, (h) => h.amc_name ?? 'Other', (h) => h.market_value ?? 0)
 
     const months = new Map<string, ColumnPoint>()
@@ -59,7 +126,9 @@ export function InvestorDetailPage() {
       months.set(key, p)
     })
     const flow = [...months.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v)
-    return { byCategory, byAmc, flow }
+    const funds = mergeFunds(data.holdings)
+    const perf = HORIZONS.map((p) => ({ ...p, ...bucketsFor(funds, p.key, p.years) }))
+    return { byCategory, bySubCategory, byAmc, flow, perf }
   }, [data])
 
   if (error) {
@@ -86,6 +155,54 @@ export function InvestorDetailPage() {
       <Link to="/app/users" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> All users
       </Link>
+
+      {charts.perf.map((p) => (
+        <Card key={p.key}>
+          <CardHeader>
+            <CardTitle>{p.label} performance vs benchmark</CardTitle>
+            <CardDescription>
+              Share of rated funds by current market value. Outperformed: more than +{BAND.toFixed(2)} pp
+              above benchmark; In-line: within ±{BAND.toFixed(2)} pp; Underperformed: more than{' '}
+              {BAND.toFixed(2)} pp below.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="grid gap-8 md:grid-cols-2">
+              <div>
+                <div className="mb-2 text-sm font-medium">Performance buckets (rated funds)</div>
+                <DonutChart
+                  size={220}
+                  data={(Object.keys(p.value) as Bucket[])
+                    .filter((b) => p.value[b] > 0)
+                    .map((b) => ({ label: b, value: p.value[b], color: BUCKET_COLORS[b] }))}
+                />
+              </div>
+              <div>
+                <div className="mb-2 text-sm font-medium">Rated vs not rated</div>
+                <DonutChart
+                  size={220}
+                  data={[
+                    { label: 'Rated', value: p.rated, color: '#b39d6b' },
+                    { label: 'Not rated', value: p.notRated, color: '#6b7280' },
+                  ].filter((s) => s.value > 0)}
+                />
+              </div>
+            </div>
+            {p.near.length ? (
+              <div className="text-xs text-muted-foreground">
+                Near the ±{BAND.toFixed(2)} pp boundary:{' '}
+                {p.near.map((n) => `${n.name} (${pctText(n.diff)} pp)`).join('; ')}
+              </div>
+            ) : null}
+            <p className="text-xs text-muted-foreground">
+              Percentages reflect each performance bucket (Outperformed / In-line / Underperformed) as a share
+              of rated funds — those with a complete track record for the period — weighted by current market
+              value, and total 100%. Funds without a full track record for the period are excluded, as they
+              cannot yet be meaningfully compared against a benchmark.
+            </p>
+          </CardContent>
+        </Card>
+      ))}
 
       <Card>
         <CardContent className="grid gap-x-8 gap-y-3 pt-6 text-sm sm:grid-cols-2">
@@ -129,6 +246,82 @@ export function InvestorDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Allocation by sub-category</CardTitle>
+          <CardDescription>Share of current value in each scheme sub-category.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <DonutChart data={charts.bySubCategory} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Fund vs benchmark</CardTitle>
+          <CardDescription>
+            Fund return from NAV 1/3/5 years before the valuation date (3Y and 5Y are annualised).
+            Difference is fund minus benchmark.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Scheme / benchmark</TableHead>
+                {HORIZONS.map((p) => (
+                  <TableHead key={p.key} className="text-right">
+                    {p.label} fund
+                  </TableHead>
+                ))}
+                {HORIZONS.map((p) => (
+                  <TableHead key={p.key} className="text-right">
+                    {p.label} bench
+                  </TableHead>
+                ))}
+                {HORIZONS.map((p) => (
+                  <TableHead key={p.key} className="text-right">
+                    {p.label} diff
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.holdings.map((h) => {
+                const fund = HORIZONS.map((p) => fundReturn(h, p.key, p.years))
+                const bench = HORIZONS.map((p) => h[`benchmark_return_${p.key}`])
+                return (
+                  <TableRow key={h.id}>
+                    <TableCell className="max-w-64 whitespace-normal">
+                      <div className="font-medium">{h.scheme_name}</div>
+                      <div className="text-xs text-muted-foreground">{h.benchmark ?? 'No benchmark'}</div>
+                    </TableCell>
+                    {fund.map((v, i) => (
+                      <TableCell key={`f${i}`} className={`text-right ${tone(v)}`}>
+                        {pctText(v)}
+                      </TableCell>
+                    ))}
+                    {bench.map((v, i) => (
+                      <TableCell key={`b${i}`} className="text-right text-muted-foreground">
+                        {pctText(v)}
+                      </TableCell>
+                    ))}
+                    {fund.map((v, i) => {
+                      const d = v != null && bench[i] != null ? v - bench[i] : null
+                      return (
+                        <TableCell key={`d${i}`} className={`text-right font-medium ${tone(d)}`}>
+                          {pctText(d)}
+                        </TableCell>
+                      )
+                    })}
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

@@ -23,7 +23,7 @@ export const compactInr = (n: number) =>
   '₹' +
   new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 
-export type Slice = { label: string; value: number }
+export type Slice = { label: string; value: number; color?: string }
 
 export function DonutChart({ data, size = 180 }: { data: Slice[]; size?: number }) {
   const total = data.reduce((s, d) => s + d.value, 0)
@@ -46,7 +46,7 @@ export function DonutChart({ data, size = 180 }: { data: Slice[]; size?: number 
                 cy={size / 2}
                 r={r}
                 fill="none"
-                stroke={PALETTE[i % PALETTE.length]}
+                stroke={d.color ?? PALETTE[i % PALETTE.length]}
                 strokeWidth={28}
                 strokeDasharray={`${len} ${c - len}`}
                 strokeDashoffset={-offset}
@@ -64,7 +64,7 @@ export function DonutChart({ data, size = 180 }: { data: Slice[]; size?: number 
           <li key={d.label} className="flex items-center gap-2">
             <span
               className="size-3 rounded-sm"
-              style={{ background: PALETTE[i % PALETTE.length] }}
+              style={{ background: d.color ?? PALETTE[i % PALETTE.length] }}
             />
             <span>{d.label}</span>
             <span className="text-muted-foreground">

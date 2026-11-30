@@ -23,6 +23,15 @@ export type Holding = {
   scheme_category: string | null
   sub_scheme_category: string | null
   isin: string | null
+  benchmark: string | null
+  // AMFI benchmark returns in %, as of nav_date (3y / 5y are annualised)
+  benchmark_return_1y: number | null
+  benchmark_return_3y: number | null
+  benchmark_return_5y: number | null
+  // fund NAV 1 / 3 / 5 years before nav_date
+  fund_1y_close: number | null
+  fund_3y_close: number | null
+  fund_5y_close: number | null
   nav_date: string | null
   nav_inr: number | null
   closing_units: number | null
