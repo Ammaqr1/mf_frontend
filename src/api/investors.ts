@@ -82,3 +82,12 @@ export function searchBenchmarks(id: string, navDate: string | null) {
     true,
   )
 }
+
+// Refresh benchmark returns of all holdings from the AMFI report.
+export function refreshBenchmarksAmfi(id: string) {
+  return apiRequest<BenchmarkSearchResult>(
+    `/api/v1/users/${id}/benchmark-amfi`,
+    { method: 'POST' },
+    true,
+  )
+}

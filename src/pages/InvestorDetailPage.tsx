@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, CalendarDays, Download, Sparkles, TriangleAlert } from 'lucide-react'
+import { toast } from 'sonner'
+import { ArrowLeft, CalendarDays, Download, Landmark, Sparkles, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Pagination } from '@/components/Pagination'
 import { AppShell } from '@/components/AppShell'
@@ -22,7 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { getInvestor, searchBenchmarks, type Holding, type InvestorDetail } from '@/api/investors'
+import { getInvestor, refreshBenchmarksAmfi, searchBenchmarks, type BenchmarkSearchResult, type Holding, type InvestorDetail } from '@/api/investors'
 
 const HORIZONS = [
   { key: '1y', years: 1, label: '1Y' },
@@ -39,6 +40,10 @@ function fundReturn(h: Holding, key: '1y' | '3y' | '5y', years: number): number 
 }
 
 const TXN_PER_PAGE = 10
+const TOAST_MAX_CHARS = 120 // longer error text is replaced by a generic message
+
+const safeMsg = (msg: string | undefined | null, fallback = 'Something went wrong') =>
+  msg && msg.length <= TOAST_MAX_CHARS ? msg : fallback
 const NOTES_PREVIEW = 3 // AI points shown before the "More" button
 
 const BAND = 1.0 // pp: within ±BAND of the benchmark counts as in-line
@@ -137,6 +142,7 @@ export function InvestorDetailPage() {
   const [txnPage, setTxnPage] = useState(1)
   const [showAllNotes, setShowAllNotes] = useState(false)
   const [searching, setSearching] = useState(false)
+  const [amfiBusy, setAmfiBusy] = useState(false)
   const [exporting, setExporting] = useState<'pdf' | 'ppt' | null>(null)
 
   const runExport = async (kind: 'pdf' | 'ppt') => {
@@ -146,9 +152,26 @@ export function InvestorDetailPage() {
       const { exportPdf, exportPpt } = await import('@/lib/exportReport')
       await (kind === 'pdf' ? exportPdf : exportPpt)(document.body, title)
     } catch (e) {
-      window.alert(e instanceof Error ? e.message : 'Export failed')
+      toast.error(safeMsg(e instanceof Error ? e.message : null, 'Export failed'))
     } finally {
       setExporting(null)
+    }
+  }
+
+  const reportBenchmarks = (res: BenchmarkSearchResult) => {
+    const failed = res.benchmarks.filter((b) => !b.saved)
+    if (res.updated_holdings > 0) {
+      toast.success(`Benchmark returns updated for ${res.updated_holdings} holding(s)`, {
+        description: failed.length
+          ? safeMsg(`Not found: ${failed.map((b) => b.benchmark).join(', ')}`)
+          : undefined,
+      })
+    } else {
+      toast.error('No benchmark returns found', {
+        description: failed.length
+          ? safeMsg(failed.map((b) => `${b.benchmark}: ${b.error ?? 'no figures'}`).join('; '))
+          : 'No holdings with a benchmark and NAV date.',
+      })
     }
   }
 
@@ -159,16 +182,24 @@ export function InvestorDetailPage() {
         data?.holdings.map((h) => h.nav_date).filter((d): d is string => !!d).sort().at(-1) ?? null
       const res = await searchBenchmarks(id, nav ? nav.slice(0, 10) : null)
       setData(await getInvestor(id))
-      const failed = res.benchmarks.filter((b) => !b.saved)
-      window.alert(
-        `Benchmarks updated for ${res.updated_holdings} holding(s).` +
-          (failed.length ? `
-Not found: ${failed.map((b) => b.benchmark).join(', ')}` : ''),
-      )
+      reportBenchmarks(res)
     } catch (e) {
-      window.alert(e instanceof Error ? e.message : 'Benchmark search failed')
+      toast.error(safeMsg(e instanceof Error ? e.message : null))
     } finally {
       setSearching(false)
+    }
+  }
+
+  const runAmfiBenchmark = async () => {
+    setAmfiBusy(true)
+    try {
+      const res = await refreshBenchmarksAmfi(id)
+      setData(await getInvestor(id))
+      reportBenchmarks(res)
+    } catch (e) {
+      toast.error(safeMsg(e instanceof Error ? e.message : null))
+    } finally {
+      setAmfiBusy(false)
     }
   }
 
@@ -244,11 +275,20 @@ Not found: ${failed.map((b) => b.benchmark).join(', ')}` : ''),
           <Button
             size="sm"
             variant="outline"
-            disabled={searching}
+            disabled={searching || amfiBusy}
             onClick={runBenchmarkSearch}
             title="Search the web for benchmark returns as of the NAV date"
           >
             <Sparkles className="size-4" /> {searching ? 'Searching…' : 'AI benchmark'}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={searching || amfiBusy}
+            onClick={runAmfiBenchmark}
+            title="Update benchmark returns from the AMFI performance report"
+          >
+            <Landmark className="size-4" /> {amfiBusy ? 'Updating…' : 'AMFI benchmark'}
           </Button>
           <Button size="sm" variant="outline" disabled={exporting !== null} onClick={() => runExport('pdf')}>
             <Download className="size-4" /> {exporting === 'pdf' ? 'Preparing…' : 'PDF'}
