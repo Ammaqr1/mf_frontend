@@ -4,6 +4,7 @@ import {
   FileText,
   Home,
   LogOut,
+  MessageSquareText,
   ShieldCheck,
   Users,
   type LucideIcon,
@@ -40,6 +41,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { label: 'Users', to: '/app/users', icon: Users },
       { label: 'Documents', to: '/app/documents', icon: FileText },
+      { label: 'Prompts', to: '/app/prompts', icon: MessageSquareText },
     ],
   },
 ]

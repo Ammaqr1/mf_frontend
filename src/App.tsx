@@ -6,6 +6,7 @@ import { DocumentsPage } from './pages/DocumentsPage'
 import { HomePage } from './pages/HomePage'
 import { InvestorsPage } from './pages/InvestorsPage'
 import { InvestorDetailPage } from './pages/InvestorDetailPage'
+import { PromptsPage } from './pages/PromptsPage'
 import { LoginPage } from './pages/LoginPage'
 import { SignupPage } from './pages/SignupPage'
 // import { VerifyEmailPage } from './pages/VerifyEmailPage'
@@ -48,6 +49,14 @@ export default function App() {
           element={
             <RequireAuth>
               <DocumentsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/app/prompts"
+          element={
+            <RequireAuth>
+              <PromptsPage />
             </RequireAuth>
           }
         />

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Download, Sparkles, TriangleAlert } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Pagination } from '@/components/Pagination'
 import { AppShell } from '@/components/AppShell'
 import {
   ColumnChart,
@@ -20,7 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { getInvestor, type Holding, type InvestorDetail } from '@/api/investors'
+import { getInvestor, searchBenchmarks, type Holding, type InvestorDetail } from '@/api/investors'
 
 const HORIZONS = [
   { key: '1y', years: 1, label: '1Y' },
@@ -36,6 +38,9 @@ function fundReturn(h: Holding, key: '1y' | '3y' | '5y', years: number): number 
   return (Math.pow(h.nav_inr / past, 1 / years) - 1) * 100
 }
 
+const TXN_PER_PAGE = 10
+const NOTES_PREVIEW = 3 // AI points shown before the "More" button
+
 const BAND = 1.0 // pp: within ±BAND of the benchmark counts as in-line
 const NEAR = 0.25 // pp: flag funds whose diff is within NEAR of ±BAND
 
@@ -46,7 +51,7 @@ const BUCKET_COLORS: Record<Bucket, string> = {
   Underperformed: '#e11d48',
 }
 
-type Merged = { name: string; value: number; h: Holding }
+type Merged = { name: string; value: number; units: number; h: Holding }
 
 // One row per fund (folios of the same ISIN are combined, value summed).
 function mergeFunds(holdings: Holding[]): Merged[] {
@@ -55,8 +60,11 @@ function mergeFunds(holdings: Holding[]): Merged[] {
     const key = h.isin ?? h.scheme_name ?? h.id
     const cur = m.get(key)
     const v = h.market_value ?? 0
-    if (cur) cur.value += v
-    else m.set(key, { name: h.scheme_name ?? 'Unknown', value: v, h })
+    const u = h.closing_units ?? 0
+    if (cur) {
+      cur.value += v
+      cur.units += u
+    } else m.set(key, { name: h.scheme_name ?? 'Unknown', value: v, units: u, h })
   })
   return [...m.values()]
 }
@@ -65,6 +73,10 @@ function bucketsFor(funds: Merged[], key: '1y' | '3y' | '5y', years: number) {
   const value: Record<Bucket, number> = { Outperformed: 0, 'In-line': 0, Underperformed: 0 }
   let notRated = 0
   const near: { name: string; diff: number }[] = []
+  // total rupee shortfall over the period for underperformers:
+  // units × (NAV had it grown at the benchmark rate − actual NAV)
+  let shortfall = 0
+  const shortfallFunds: { name: string; diff: number; loss: number }[] = []
   funds.forEach((f) => {
     const fr = fundReturn(f.h, key, years)
     const br = f.h[`benchmark_return_${key}`]
@@ -75,10 +87,35 @@ function bucketsFor(funds: Merged[], key: '1y' | '3y' | '5y', years: number) {
     const diff = fr - br
     const b: Bucket = diff > BAND ? 'Outperformed' : diff < -BAND ? 'Underperformed' : 'In-line'
     value[b] += f.value
+    if (b === 'Underperformed') {
+      const past = f.h[`fund_${key}_close`]
+      const nav = f.h.nav_inr
+      if (past && nav) {
+        const benchNav = past * Math.pow(1 + br / 100, years)
+        const loss = f.units * (benchNav - nav)
+        shortfall += loss
+        shortfallFunds.push({ name: f.name, diff, loss })
+      }
+    }
     if (Math.abs(Math.abs(diff) - BAND) <= NEAR) near.push({ name: f.name, diff })
   })
   const rated = value.Outperformed + value['In-line'] + value.Underperformed
-  return { value, rated, notRated, near }
+  shortfallFunds.sort((a, b) => b.loss - a.loss)
+  return { value, rated, notRated, near, shortfall, shortfallFunds }
+}
+
+const CONCENTRATION_LIMIT = 30 // % of portfolio value
+const RED_SHADES = [ '#be123c','#e11d48', '#fb7185', '#ffe4e6', '#fda4af', '#f43f5e', '#9f1239', '#881337']
+
+// Slices above the limit are drawn in red shades; the rest keep the default palette.
+function flagConcentration(data: { label: string; value: number }[]) {
+  const total = data.reduce((s, d) => s + d.value, 0)
+  let r = 0
+  return data.map((d) =>
+    total > 0 && (d.value / total) * 100 > CONCENTRATION_LIMIT
+      ? { ...d, color: RED_SHADES[r++ % RED_SHADES.length] }
+      : d,
+  )
 }
 
 const pctText =(v: number | null) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`)
@@ -97,6 +134,43 @@ export function InvestorDetailPage() {
   const { id = '' } = useParams()
   const [data, setData] = useState<InvestorDetail | null>(null)
   const [error, setError] = useState('')
+  const [txnPage, setTxnPage] = useState(1)
+  const [showAllNotes, setShowAllNotes] = useState(false)
+  const [searching, setSearching] = useState(false)
+  const [exporting, setExporting] = useState<'pdf' | 'ppt' | null>(null)
+
+  const runExport = async (kind: 'pdf' | 'ppt') => {
+    setExporting(kind)
+    try {
+      const title = `${data?.name ?? 'Investor'} - portfolio report`
+      const { exportPdf, exportPpt } = await import('@/lib/exportReport')
+      await (kind === 'pdf' ? exportPdf : exportPpt)(document.body, title)
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : 'Export failed')
+    } finally {
+      setExporting(null)
+    }
+  }
+
+  const runBenchmarkSearch = async () => {
+    setSearching(true)
+    try {
+      const nav =
+        data?.holdings.map((h) => h.nav_date).filter((d): d is string => !!d).sort().at(-1) ?? null
+      const res = await searchBenchmarks(id, nav ? nav.slice(0, 10) : null)
+      setData(await getInvestor(id))
+      const failed = res.benchmarks.filter((b) => !b.saved)
+      window.alert(
+        `Benchmarks updated for ${res.updated_holdings} holding(s).` +
+          (failed.length ? `
+Not found: ${failed.map((b) => b.benchmark).join(', ')}` : ''),
+      )
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : 'Benchmark search failed')
+    } finally {
+      setSearching(false)
+    }
+  }
 
   useEffect(() => {
     getInvestor(id)
@@ -147,17 +221,144 @@ export function InvestorDetailPage() {
     )
   }
 
+  const txnPages = Math.max(1, Math.ceil(data.transactions.length / TXN_PER_PAGE))
+  const txnPageSafe = Math.min(txnPage, txnPages)
+
+  const aiPoints = (data.ai_notes ?? '')
+    .split('\n')
+    .map((l) => l.replace(/^\s*[*\-•]\s*(-\s*)?/, '').trim())
+    .filter(Boolean)
+
+  // latest NAV date across holdings (ISO strings sort lexicographically)
+  const navDate =
+    data.holdings.map((h) => h.nav_date).filter((d): d is string => !!d).sort().at(-1) ?? null
+
   const gain = data.market_value - data.total_cost
   const pct = data.total_cost ? (gain / data.total_cost) * 100 : 0
 
   return (
-    <AppShell title={data.name ?? 'User'}>
+    <AppShell
+      title={data.name ?? 'User'}
+      actions={
+        <>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={searching}
+            onClick={runBenchmarkSearch}
+            title="Search the web for benchmark returns as of the NAV date"
+          >
+            <Sparkles className="size-4" /> {searching ? 'Searching…' : 'AI benchmark'}
+          </Button>
+          <Button size="sm" variant="outline" disabled={exporting !== null} onClick={() => runExport('pdf')}>
+            <Download className="size-4" /> {exporting === 'pdf' ? 'Preparing…' : 'PDF'}
+          </Button>
+          <Button size="sm" variant="outline" disabled={exporting !== null} onClick={() => runExport('ppt')}>
+            <Download className="size-4" /> {exporting === 'ppt' ? 'Preparing…' : 'PPT'}
+          </Button>
+        </>
+      }
+    >
       <Link to="/app/users" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> All users
       </Link>
 
-      {charts.perf.map((p) => (
-        <Card key={p.key}>
+      <Card data-export>
+        <CardContent className="grid gap-x-8 gap-y-3 pt-6 text-sm sm:grid-cols-2">
+          <Info label="PAN" value={data.pan} />
+          <Info label="Email" value={data.email} />
+          <Info label="Phone" value={data.phone_no?.toString()} />
+          <Info label="Statement period" value={`${fmtDate(data.statement_from)} – ${fmtDate(data.statement_to)}`} />
+          <div className="sm:col-span-2">
+            <Info label="Address" value={data.address} />
+          </div>
+        </CardContent>
+      </Card>
+
+      {navDate && (
+        <div
+          data-export
+          className="flex w-fit items-center gap-2 rounded-md border border-amber-400/60 bg-amber-400/15 px-3 py-1.5 text-sm font-semibold text-amber-300"
+        >
+          <CalendarDays className="size-4" />
+          NAV as of {fmtDate(navDate)}
+        </div>
+      )}
+
+      <div data-export className="grid gap-4 sm:grid-cols-4">
+        <Kpi label="Current value" value={inr(data.market_value)} />
+        <Kpi label="Invested" value={inr(data.total_cost)} />
+        <Kpi
+          label="Gain / loss"
+          value={`${gain >= 0 ? '+' : ''}${inr(gain)}`}
+          sub={`${pct.toFixed(1)}%`}
+          tone={gain >= 0 ? 'text-green-400' : 'text-red-400'}
+        />
+        <Kpi label="Schemes" value={String(data.holdings_count)} />
+      </div>
+
+      <Card
+        data-export
+        className="border-2 border-red-500/70 bg-red-950/30 shadow-[0_0_24px_rgba(239,68,68,0.35)]"
+      >
+        <CardHeader className="border-b border-red-500/40 bg-red-500/10">
+          <CardTitle className="flex items-center gap-2 text-red-400">
+            <span className="relative flex size-3">
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-red-500 opacity-75" />
+              <span className="relative inline-flex size-3 rounded-full bg-red-500" />
+            </span>
+            <TriangleAlert className="size-5" />
+            Critical findings
+          </CardTitle>
+          <CardDescription className="text-red-300/80">
+            Issues that may be costing you money — review these first.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="pt-4">
+          <ul className="list-disc space-y-3 pl-5 text-sm marker:text-red-500">
+            <li>
+              <span className="font-semibold text-red-400">Underperformance cost vs benchmark.</span> For each rated fund that
+              trails its benchmark by more than {BAND.toFixed(2)} pp, loss = units held × (NAV had it grown at
+              the benchmark return − actual NAV), over the whole period:
+              <ul className="mt-1.5 space-y-1 text-muted-foreground">
+                {charts.perf.map((p) => (
+                  <li key={p.key}>
+                    <span className="font-medium text-foreground">{p.label}:</span>{' '}
+                    {p.shortfall > 0 ? (
+                      <>
+                        <span className="text-red-400">{inr(p.shortfall)}</span>
+ across {p.shortfallFunds.length} fund
+                        {p.shortfallFunds.length > 1 ? 's' : ''}
+                        {' — largest: '}
+                        {p.shortfallFunds[0].name} ({inr(p.shortfallFunds[0].loss)})
+                      </>
+                    ) : (
+                      'no underperforming rated funds'
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </li>
+            {(showAllNotes ? aiPoints : aiPoints.slice(0, NOTES_PREVIEW)).map((pt, i) => (
+              <li key={i}>{pt}</li>
+            ))}
+          </ul>
+          {aiPoints.length > NOTES_PREVIEW && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="mt-2"
+              data-html2canvas-ignore
+              onClick={() => setShowAllNotes((v) => !v)}
+            >
+              {showAllNotes ? 'Show less' : `More (${aiPoints.length - NOTES_PREVIEW})`}
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+
+           {charts.perf.map((p) => (
+        <Card key={p.key} data-export>
           <CardHeader>
             <CardTitle>{p.label} performance vs benchmark</CardTitle>
             <CardDescription>
@@ -204,31 +405,8 @@ export function InvestorDetailPage() {
         </Card>
       ))}
 
-      <Card>
-        <CardContent className="grid gap-x-8 gap-y-3 pt-6 text-sm sm:grid-cols-2">
-          <Info label="PAN" value={data.pan} />
-          <Info label="Email" value={data.email} />
-          <Info label="Phone" value={data.phone_no?.toString()} />
-          <Info label="Statement period" value={`${fmtDate(data.statement_from)} – ${fmtDate(data.statement_to)}`} />
-          <div className="sm:col-span-2">
-            <Info label="Address" value={data.address} />
-          </div>
-        </CardContent>
-      </Card>
 
-      <div className="grid gap-4 sm:grid-cols-4">
-        <Kpi label="Current value" value={inr(data.market_value)} />
-        <Kpi label="Invested" value={inr(data.total_cost)} />
-        <Kpi
-          label="Gain / loss"
-          value={`${gain >= 0 ? '+' : ''}${inr(gain)}`}
-          sub={`${pct.toFixed(1)}%`}
-          tone={gain >= 0 ? 'text-green-400' : 'text-red-400'}
-        />
-        <Kpi label="Schemes" value={String(data.holdings_count)} />
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
+      <div data-export className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Allocation by category</CardTitle>
@@ -242,22 +420,22 @@ export function InvestorDetailPage() {
             <CardTitle>Allocation by AMC</CardTitle>
           </CardHeader>
           <CardContent>
-            <DonutChart data={charts.byAmc} />
+            <DonutChart data={flagConcentration(charts.byAmc)} />
           </CardContent>
         </Card>
       </div>
 
-      <Card>
+      <Card data-export>
         <CardHeader>
           <CardTitle>Allocation by sub-category</CardTitle>
           <CardDescription>Share of current value in each scheme sub-category.</CardDescription>
         </CardHeader>
         <CardContent>
-          <DonutChart data={charts.bySubCategory} />
+          <DonutChart data={flagConcentration(charts.bySubCategory)} />
         </CardContent>
       </Card>
 
-      <Card>
+      <Card data-export>
         <CardHeader>
           <CardTitle>Fund vs benchmark</CardTitle>
           <CardDescription>
@@ -323,7 +501,7 @@ export function InvestorDetailPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card data-export>
         <CardHeader>
           <CardTitle>Value vs invested, by scheme</CardTitle>
           <CardDescription>Dark bar is current value, light bar is amount invested.</CardDescription>
@@ -341,7 +519,7 @@ export function InvestorDetailPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card data-export>
         <CardHeader>
           <CardTitle>Monthly cash flow</CardTitle>
           <CardDescription>Money invested vs redeemed each month.</CardDescription>
@@ -351,7 +529,7 @@ export function InvestorDetailPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card data-export>
         <CardHeader>
           <CardTitle>Holdings</CardTitle>
         </CardHeader>
@@ -398,10 +576,10 @@ export function InvestorDetailPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card data-export>
         <CardHeader>
           <CardTitle>Recent transactions</CardTitle>
-          <CardDescription>Latest 25 of {data.transactions.length}</CardDescription>
+          <CardDescription>Newest first, {TXN_PER_PAGE} per page</CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
           <Table>
@@ -414,7 +592,7 @@ export function InvestorDetailPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {[...data.transactions].reverse().slice(0, 25).map((t) => (
+              {[...data.transactions].reverse().slice((txnPageSafe - 1) * TXN_PER_PAGE, txnPageSafe * TXN_PER_PAGE).map((t) => (
                 <TableRow key={t.transaction_id}>
                   <TableCell>{fmtDate(t.date)}</TableCell>
                   <TableCell className="max-w-80 truncate" title={t.description ?? ''}>
@@ -430,6 +608,12 @@ export function InvestorDetailPage() {
               ))}
             </TableBody>
           </Table>
+          <Pagination
+            page={txnPageSafe}
+            totalPages={txnPages}
+            total={data.transactions.length}
+            onPageChange={setTxnPage}
+          />
         </CardContent>
       </Card>
     </AppShell>

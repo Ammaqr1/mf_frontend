@@ -52,6 +52,7 @@ export type Transaction = {
 
 export type InvestorDetail = InvestorSummary & {
   address: string | null
+  ai_notes?: string | null
   holdings: Holding[]
   transactions: Transaction[]
 }
@@ -66,4 +67,18 @@ export function listInvestors(page = 1, perPage = 10) {
 
 export function getInvestor(id: string) {
   return apiRequest<InvestorDetail>(`/api/v1/users/${id}`, { method: 'GET' }, true)
+}
+
+export type BenchmarkSearchResult = {
+  updated_holdings: number
+  benchmarks: { benchmark: string; nav_date: string; saved: boolean; error: string | null }[]
+}
+
+// AI web search for the benchmark figures as of navDate; saved on the holdings.
+export function searchBenchmarks(id: string, navDate: string | null) {
+  return apiRequest<BenchmarkSearchResult>(
+    `/api/v1/users/${id}/benchmark-search`,
+    { method: 'POST', body: JSON.stringify({ nav_date: navDate }) },
+    true,
+  )
 }

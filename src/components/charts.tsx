@@ -1,4 +1,6 @@
 // Small dependency-free SVG charts.
+import { useState, type MouseEvent } from 'react'
+
 export const PALETTE = [
   '#b39d6b',
   '#8a7648',
@@ -23,9 +25,29 @@ export const compactInr = (n: number) =>
   '₹' +
   new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 
+// Instant tooltip (the native SVG <title> tooltip waits ~1s before showing).
+function useTip() {
+  const [tip, setTip] = useState<{ x: number; y: number; text: string } | null>(null)
+  const bind = (text: string) => ({
+    onMouseEnter: (e: MouseEvent) => setTip({ x: e.clientX, y: e.clientY, text }),
+    onMouseMove: (e: MouseEvent) => setTip({ x: e.clientX, y: e.clientY, text }),
+    onMouseLeave: () => setTip(null),
+  })
+  const node = tip ? (
+    <div
+      className="pointer-events-none fixed z-50 rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md"
+      style={{ left: tip.x + 12, top: tip.y + 12 }}
+    >
+      {tip.text}
+    </div>
+  ) : null
+  return { bind, node }
+}
+
 export type Slice = { label: string; value: number; color?: string }
 
 export function DonutChart({ data, size = 180 }: { data: Slice[]; size?: number }) {
+  const { bind, node } = useTip()
   const total = data.reduce((s, d) => s + d.value, 0)
   if (total <= 0) return <p className="text-sm text-muted-foreground">No data</p>
 
@@ -50,9 +72,8 @@ export function DonutChart({ data, size = 180 }: { data: Slice[]; size?: number 
                 strokeWidth={28}
                 strokeDasharray={`${len} ${c - len}`}
                 strokeDashoffset={-offset}
-              >
-                <title>{`${d.label}: ${inr(d.value)} (${((d.value / total) * 100).toFixed(1)}%)`}</title>
-              </circle>
+                {...bind(`${d.label}: ${inr(d.value)} (${((d.value / total) * 100).toFixed(1)}%)`)}
+              />
             )
             offset += len
             return el
@@ -73,6 +94,7 @@ export function DonutChart({ data, size = 180 }: { data: Slice[]; size?: number 
           </li>
         ))}
       </ul>
+      {node}
     </div>
   )
 }
@@ -97,6 +119,7 @@ export function HBarChart({
           <i className="size-2.5 rounded-sm" style={{ background: PALETTE[0] }} />
           {aLabel}
         </span>
+        {bLabel ? <span className="ml-auto">Value / {bLabel}</span> : null}
         {bLabel ? (
           <span className="flex items-center gap-1.5">
             <i className="size-2.5 rounded-sm bg-muted-foreground/40" />
@@ -110,7 +133,10 @@ export function HBarChart({
             <span className="truncate" title={r.label}>
               {r.label}
             </span>
-            <span className="shrink-0 text-muted-foreground">{inr(r.a)}</span>
+            <span className="shrink-0 text-muted-foreground">
+              {inr(r.a)}
+              {r.b != null ? ` / ${inr(r.b)}` : ''}
+            </span>
           </div>
           <div className="h-2.5 rounded bg-muted">
             <div
@@ -136,6 +162,7 @@ export type ColumnPoint = { label: string; invested: number; redeemed: number }
 
 // Vertical grouped columns: money in (green) vs money out (red) per period.
 export function ColumnChart({ data }: { data: ColumnPoint[] }) {
+  const { bind, node } = useTip()
   if (!data.length) return <p className="text-sm text-muted-foreground">No transactions</p>
   const H = 160
   const colW = 34
@@ -150,12 +177,24 @@ export function ColumnChart({ data }: { data: ColumnPoint[] }) {
           const x = i * colW + 4
           return (
             <g key={d.label}>
-              <rect x={x} y={H - h(d.invested)} width={11} height={h(d.invested)} rx={2} fill="#16a34a">
-                <title>{`${d.label} invested: ${inr(d.invested)}`}</title>
-              </rect>
-              <rect x={x + 13} y={H - h(d.redeemed)} width={11} height={h(d.redeemed)} rx={2} fill="#e11d48">
-                <title>{`${d.label} redeemed: ${inr(d.redeemed)}`}</title>
-              </rect>
+              <rect
+                x={x}
+                y={H - h(d.invested)}
+                width={11}
+                height={h(d.invested)}
+                rx={2}
+                fill="#16a34a"
+                {...bind(`${d.label} invested: ${inr(d.invested)}`)}
+              />
+              <rect
+                x={x + 13}
+                y={H - h(d.redeemed)}
+                width={11}
+                height={h(d.redeemed)}
+                rx={2}
+                fill="#e11d48"
+                {...bind(`${d.label} redeemed: ${inr(d.redeemed)}`)}
+              />
               {i % Math.ceil(data.length / 12) === 0 ? (
                 <text x={x + 12} y={H + 16} textAnchor="middle" fontSize={9} fill="currentColor" opacity={0.6}>
                   {d.label}
@@ -171,6 +210,7 @@ export function ColumnChart({ data }: { data: ColumnPoint[] }) {
         <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-sm bg-[#e11d48]" />Redeemed</span>
         <span>Peak {compactInr(max)}</span>
       </div>
+      {node}
     </div>
   )
 }
