@@ -7,10 +7,7 @@ type RequireAuthProps = {
   requireVerified?: boolean
 }
 
-export function RequireAuth({
-  children,
-  requireVerified = true,
-}: RequireAuthProps) {
+export function RequireAuth({ children }: RequireAuthProps) {
   const { user, isLoading } = useAuth()
   const location = useLocation()
 
@@ -25,10 +22,6 @@ export function RequireAuth({
   if (!user) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />
   }
-
-  // if (requireVerified && !user.email_verified) {
-  //   return <Navigate to="/verify-email" replace />
-  // }
 
   return children
 }

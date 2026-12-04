@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { AlertCircleIcon } from 'lucide-react'
 import { AuthLayout } from '@/components/AuthLayout'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label'
 import { useAuth } from '@/context/AuthContext'
 
 export function LoginPage() {
-  const { login, user, isLoading } = useAuth()
+  const { login } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -33,10 +33,8 @@ export function LoginPage() {
 
     setSubmitting(true)
     try {
-      const loggedInUser = await login(email.trim(), password)
-      navigate(loggedInUser.email_verified ? '/app' : '/app', {
-        replace: false,
-      })
+      await login(email.trim(), password)
+      navigate('/app', { replace: false })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed')
     } finally {

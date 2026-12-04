@@ -12,6 +12,7 @@ export function VerifyEmailPage() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
   const token = searchParams.get('token')
+  const hasSession = !isLoading && Boolean(user)
 
   const [status, setStatus] = useState<'idle' | 'verifying' | 'success' | 'error'>(
     token ? 'verifying' : 'idle',
@@ -21,7 +22,7 @@ export function VerifyEmailPage() {
   const [resent, setResent] = useState(false)
 
   useEffect(() => {
-    if (!token) return
+    if (!token || isLoading) return
 
     let cancelled = false
     setStatus('verifying')
@@ -30,16 +31,16 @@ export function VerifyEmailPage() {
     verifyEmail(token)
       .then(async () => {
         if (cancelled) return
-        if (getAccessToken()) {
+        if (hasSession) {
           await refreshUser()
         }
         setStatus('success')
         setMessage(
-          getAccessToken()
+          hasSession
             ? 'Your email has been verified. Redirecting…'
             : 'Your email has been verified. You can sign in now.',
         )
-        if (getAccessToken()) {
+        if (hasSession) {
           window.setTimeout(() => navigate('/app', { replace: true }), 1500)
         }
       })
@@ -54,7 +55,7 @@ export function VerifyEmailPage() {
     return () => {
       cancelled = true
     }
-  }, [token, navigate, refreshUser])
+  }, [token, navigate, refreshUser, isLoading, hasSession])
 
   if (!isLoading && !user && !token) {
     return <Navigate to="/login" replace />
@@ -103,7 +104,7 @@ export function VerifyEmailPage() {
                 <CheckCircle2Icon />
                 <AlertDescription>{message}</AlertDescription>
               </Alert>
-              {!getAccessToken() ? (
+              {!hasSession ? (
                 <Button asChild className="w-full">
                   <Link to="/login">Continue to sign in</Link>
                 </Button>

@@ -1,5 +1,5 @@
 import { apiRequest } from './client'
-import type { AuthPayload, User } from './types'
+import type { User } from './types'
 
 export type { AuthPayload, User } from './types'
 
