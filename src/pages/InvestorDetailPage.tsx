@@ -23,7 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { getInvestor, refreshBenchmarksAmfi, searchBenchmarks, type BenchmarkSearchResult, type Holding, type InvestorDetail } from '@/api/investors'
+import { getBenchmarkJob, getInvestor, refreshBenchmarksAmfi, searchBenchmarks, type BenchmarkJob, type BenchmarkSearchResult, type Holding, type InvestorDetail } from '@/api/investors'
 
 const HORIZONS = [
   { key: '1y', years: 1, label: '1Y' },
@@ -175,33 +175,60 @@ export function InvestorDetailPage() {
     }
   }
 
+  // Poll a background benchmark job until it finishes, then refresh + report.
+  const pollJob = async (kind: 'ai' | 'amfi', first: BenchmarkJob) => {
+    const setBusy = kind === 'ai' ? setSearching : setAmfiBusy
+    setBusy(true)
+    try {
+      let job = first
+      while (job.status === 'running') {
+        await new Promise((r) => setTimeout(r, 3000))
+        job = await getBenchmarkJob(id, kind)
+      }
+      if (job.status === 'done' && job.result) {
+        setData(await getInvestor(id))
+        reportBenchmarks(job.result)
+      } else {
+        toast.error(safeMsg(job.error))
+      }
+    } catch (e) {
+      toast.error(safeMsg(e instanceof Error ? e.message : null))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const runBenchmarkSearch = async () => {
     setSearching(true)
     try {
       const nav =
         data?.holdings.map((h) => h.nav_date).filter((d): d is string => !!d).sort().at(-1) ?? null
-      const res = await searchBenchmarks(id, nav ? nav.slice(0, 10) : null)
-      setData(await getInvestor(id))
-      reportBenchmarks(res)
+      await pollJob('ai', await searchBenchmarks(id, nav ? nav.slice(0, 10) : null))
     } catch (e) {
-      toast.error(safeMsg(e instanceof Error ? e.message : null))
-    } finally {
       setSearching(false)
+      toast.error(safeMsg(e instanceof Error ? e.message : null))
     }
   }
 
   const runAmfiBenchmark = async () => {
     setAmfiBusy(true)
     try {
-      const res = await refreshBenchmarksAmfi(id)
-      setData(await getInvestor(id))
-      reportBenchmarks(res)
+      await pollJob('amfi', await refreshBenchmarksAmfi(id))
     } catch (e) {
-      toast.error(safeMsg(e instanceof Error ? e.message : null))
-    } finally {
       setAmfiBusy(false)
+      toast.error(safeMsg(e instanceof Error ? e.message : null))
     }
   }
+
+  // resume the spinner if a job is still running after a page reload
+  useEffect(() => {
+    ;(['ai', 'amfi'] as const).forEach((kind) => {
+      getBenchmarkJob(id, kind)
+        .then((job) => job.status === 'running' && void pollJob(kind, job))
+        .catch(() => {})
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
 
   useEffect(() => {
     getInvestor(id)

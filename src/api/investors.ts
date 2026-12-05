@@ -74,9 +74,18 @@ export type BenchmarkSearchResult = {
   benchmarks: { benchmark: string; nav_date: string; saved: boolean; error: string | null }[]
 }
 
+export type BenchmarkJob = {
+  status: 'idle' | 'running' | 'done' | 'error'
+  result: BenchmarkSearchResult | null
+  error: string | null
+}
+
+// Both lookups run in the background on the server (they outlive proxy
+// timeouts); start one, then poll getBenchmarkJob until it is done / error.
+
 // AI web search for the benchmark figures as of navDate; saved on the holdings.
 export function searchBenchmarks(id: string, navDate: string | null) {
-  return apiRequest<BenchmarkSearchResult>(
+  return apiRequest<BenchmarkJob>(
     `/api/v1/users/${id}/benchmark-search`,
     { method: 'POST', body: JSON.stringify({ nav_date: navDate }) },
     true,
@@ -85,9 +94,17 @@ export function searchBenchmarks(id: string, navDate: string | null) {
 
 // Refresh benchmark returns of all holdings from the AMFI report.
 export function refreshBenchmarksAmfi(id: string) {
-  return apiRequest<BenchmarkSearchResult>(
+  return apiRequest<BenchmarkJob>(
     `/api/v1/users/${id}/benchmark-amfi`,
     { method: 'POST' },
+    true,
+  )
+}
+
+export function getBenchmarkJob(id: string, kind: 'ai' | 'amfi') {
+  return apiRequest<BenchmarkJob>(
+    `/api/v1/users/${id}/benchmark-status/${kind}`,
+    { method: 'GET' },
     true,
   )
 }
