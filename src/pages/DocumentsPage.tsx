@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 import { AppShell } from '@/components/AppShell'
 import { Pagination } from '@/components/Pagination'
 import { Button } from '@/components/ui/button'
@@ -28,6 +28,7 @@ import {
   verifyUpload,
   updateDocumentPassword,
   processDocument,
+  cancelExtraction,
   type DocumentItem,
 } from '@/api/documents'
 
@@ -51,19 +52,15 @@ export function DocumentsPage() {
   const [newPasswords, setNewPasswords] = useState<Record<string, string>>({})
   const [savingId, setSavingId] = useState<string | null>(null)
   const [rowError, setRowError] = useState<Record<string, string>>({})
+  const [watching, setWatching] = useState(false)
 
   async function onProcess(id: string) {
     setSavingId(id)
     setRowError((r) => ({ ...r, [id]: '' }))
     try {
+      // returns immediately with status "processing"; polling picks up the result
       const updated = await processDocument(id)
       setDocs((list) => (list ?? []).map((d) => (d.id === id ? updated : d)))
-      if (updated.status === 'failed') {
-        setRowError((r) => ({
-          ...r,
-          [id]: updated.error_message ?? 'Processing failed',
-        }))
-      }
     } catch (err) {
       setRowError((r) => ({
         ...r,
@@ -71,6 +68,19 @@ export function DocumentsPage() {
       }))
     } finally {
       setSavingId(null)
+    }
+  }
+
+  async function onCancel(id: string) {
+    try {
+      const updated = await cancelExtraction(id)
+      setDocs((list) => (list ?? []).map((d) => (d.id === id ? updated : d)))
+      setWatching(false)
+    } catch (err) {
+      setRowError((r) => ({
+        ...r,
+        [id]: err instanceof Error ? err.message : 'Could not cancel',
+      }))
     }
   }
 
@@ -112,6 +122,24 @@ export function DocumentsPage() {
     setDocs(null)
     void refresh(page)
   }, [user, page, refresh])
+
+  // Extraction runs in the background: poll while any document is being
+  // processed (or a just-uploaded one hasn't started yet).
+  const extracting =
+    !!docs?.some(
+      (d) =>
+        d.status === 'processing' ||
+        (watching && d.status === 'verified' && d.password_valid !== false),
+    )
+  useEffect(() => {
+    if (!user) return
+    if (!extracting) {
+      setWatching(false)
+      return
+    }
+    const t = setInterval(() => void refresh(page), 2000)
+    return () => clearInterval(t)
+  }, [user, extracting, page, refresh])
 
   if (isLoading) {
     return (
@@ -171,6 +199,7 @@ export function DocumentsPage() {
       const verified = await verifyUpload(upload.key)
 
       setResult(verified)
+      setWatching(true)
       // newest uploads are on page 1
       if (page === 1) void refresh(1)
       else setPage(1)
@@ -312,10 +341,36 @@ export function DocumentsPage() {
                 <TableCell>
                   {d.size_bytes ? `${(d.size_bytes / 1024 / 1024).toFixed(2)} MB` : '—'}
                 </TableCell>
-                <TableCell>{d.status}</TableCell>
+                <TableCell>
+                  {d.status === 'processing' ||
+                  (watching && d.status === 'verified' && d.password_valid !== false) ? (
+                    <div className="flex items-center gap-2">
+                      <div className="w-28 space-y-1">
+                        <div className="h-1.5 w-full overflow-hidden rounded bg-muted">
+                          <div className="h-full w-1/3 animate-pulse rounded bg-primary" />
+                        </div>
+                        <p className="text-xs text-muted-foreground">Extracting…</p>
+                      </div>
+                      {d.credential_id === user.id || user.is_admin ? (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="size-6"
+                          onClick={() => void onCancel(d.id)}
+                          aria-label="Cancel extraction"
+                          title="Cancel extraction"
+                        >
+                          <X className="size-4" />
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : (
+                    d.status
+                  )}
+                </TableCell>
                 <TableCell>{new Date(d.created_at).toLocaleDateString()}</TableCell>
                 <TableCell>
-                  {d.password_valid === false ? (
+                  {d.credential_id !== user.id && !user.is_admin ? null : d.password_valid === false ? (
                     <div className="space-y-1">
                       <div className="flex gap-2">
                         <input

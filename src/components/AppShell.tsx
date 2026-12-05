@@ -41,7 +41,6 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { label: 'Users', to: '/app/users', icon: Users },
       { label: 'Documents', to: '/app/documents', icon: FileText },
-      { label: 'Prompts', to: '/app/prompts', icon: MessageSquareText },
     ],
   },
 ]
@@ -61,7 +60,10 @@ export function AppShell({ children, title, actions }: AppShellProps) {
         ...NAV_GROUPS,
         {
           label: 'Admin',
-          items: [{ label: 'Admin', to: '/app/admin', icon: ShieldCheck }],
+          items: [
+            { label: 'Admin', to: '/app/admin', icon: ShieldCheck, end: true },
+            { label: 'Prompts', to: '/app/prompts', icon: MessageSquareText },
+          ],
         },
       ]
     : NAV_GROUPS

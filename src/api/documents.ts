@@ -10,6 +10,7 @@ export type UploadUrl = {
 
 export type DocumentItem = {
   id: string
+  credential_id: string
   s3_key: string
   original_filename: string | null
   content_type: string
@@ -51,6 +52,14 @@ export function updateDocumentPassword(id: string, password: string) {
 export function processDocument(id: string) {
   return apiRequest<DocumentItem>(
     `/api/v1/documents/${id}/process`,
+    { method: 'POST' },
+    true,
+  )
+}
+
+export function cancelExtraction(id: string) {
+  return apiRequest<DocumentItem>(
+    `/api/v1/documents/${id}/cancel`,
     { method: 'POST' },
     true,
   )

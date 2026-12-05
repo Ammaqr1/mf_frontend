@@ -23,5 +23,9 @@ export function RequireAuth({ children }: RequireAuthProps) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />
   }
 
+  if (user.access_pending) {
+    return <Navigate to="/pending" replace />
+  }
+
   return children
 }

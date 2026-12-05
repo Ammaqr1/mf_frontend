@@ -4,6 +4,8 @@ export type User = {
   email: string
   email_verified: boolean
   is_admin: boolean
+  // admin approval is on and this account hasn't been let in yet
+  access_pending?: boolean
 }
 
 export type AuthTokens = {

@@ -7,6 +7,7 @@ import { HomePage } from './pages/HomePage'
 import { InvestorsPage } from './pages/InvestorsPage'
 import { InvestorDetailPage } from './pages/InvestorDetailPage'
 import { PromptsPage } from './pages/PromptsPage'
+import { PendingApprovalPage } from './pages/PendingApprovalPage'
 import { LoginPage } from './pages/LoginPage'
 import { SignupPage } from './pages/SignupPage'
 // import { VerifyEmailPage } from './pages/VerifyEmailPage'
@@ -18,6 +19,7 @@ export default function App() {
         <Route path="/" element={<Navigate to="/app" replace />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
+        <Route path="/pending" element={<PendingApprovalPage />} />
         {/* <Route path="/verify-email" element={<VerifyEmailPage />} /> */}
         <Route
           path="/app"

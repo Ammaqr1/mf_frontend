@@ -23,7 +23,13 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { useAuth } from '@/context/AuthContext'
-import { listAccounts, setAdmin, type Account } from '@/api/admin'
+import {
+  getSettings,
+  listAccounts,
+  saveSettings,
+  updateAccount,
+  type Account,
+} from '@/api/admin'
 
 export function AdminPage() {
   const { user, isLoading } = useAuth()
@@ -32,6 +38,9 @@ export function AdminPage() {
   const [meta, setMeta] = useState({ total: 0, totalPages: 1 })
   const [error, setError] = useState('')
   const [pending, setPending] = useState<{ account: Account; next: boolean } | null>(null)
+  const [requireApproval, setRequireApproval] = useState<boolean | null>(null)
+  const [settingBusy, setSettingBusy] = useState(false)
+  const [rowBusy, setRowBusy] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
 
@@ -53,6 +62,41 @@ export function AdminPage() {
     }
   }, [isAdmin, page])
 
+  useEffect(() => {
+    if (!isAdmin) return
+    getSettings()
+      .then((s) => setRequireApproval(s.require_approval))
+      .catch((e) => setError(e.message))
+  }, [isAdmin])
+
+  async function toggleApproval(next: boolean) {
+    setSettingBusy(true)
+    try {
+      const s = await saveSettings({ require_approval: next })
+      setRequireApproval(s.require_approval)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save setting')
+    } finally {
+      setSettingBusy(false)
+    }
+  }
+
+  async function toggleFlag(
+    a: Account,
+    changes: { is_banned?: boolean; email_verified?: boolean },
+  ) {
+    setRowBusy(a.id)
+    setError('')
+    try {
+      const updated = await updateAccount(a.id, changes)
+      setAccounts((list) => (list ?? []).map((x) => (x.id === updated.id ? updated : x)))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Update failed')
+    } finally {
+      setRowBusy(null)
+    }
+  }
+
   if (isLoading) {
     return (
       <div className="grid min-h-svh place-items-center text-muted-foreground">
@@ -68,7 +112,7 @@ export function AdminPage() {
     setSaving(true)
     setSaveError('')
     try {
-      const updated = await setAdmin(pending.account.id, pending.next)
+      const updated = await updateAccount(pending.account.id, { is_admin: pending.next })
       setAccounts((list) => (list ?? []).map((a) => (a.id === updated.id ? updated : a)))
       setPending(null)
     } catch (e) {
@@ -89,14 +133,32 @@ export function AdminPage() {
     <AppShell title="Admin">
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
+      <div className="flex items-center justify-between gap-4 rounded-xl border p-4">
+        <div>
+          <p className="font-medium">Require admin approval</p>
+          <p className="text-sm text-muted-foreground">
+            When on, new accounts see a "waiting for approval" page until you approve
+            them below. Admins are never blocked. Accounts not yet approved are locked
+            out as soon as this is turned on.
+          </p>
+        </div>
+        <Switch
+          checked={!!requireApproval}
+          disabled={requireApproval === null || settingBusy}
+          aria-label="Require admin approval"
+          onCheckedChange={(next) => void toggleApproval(next)}
+        />
+      </div>
+
       <div className="rounded-xl border">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Name</TableHead>
               <TableHead>Email</TableHead>
-              <TableHead>Verified</TableHead>
+              <TableHead>Approved</TableHead>
               <TableHead>Joined</TableHead>
+              <TableHead className="text-right">Banned</TableHead>
               <TableHead className="text-right">Admin</TableHead>
             </TableRow>
           </TableHeader>
@@ -104,7 +166,7 @@ export function AdminPage() {
             {!accounts && !error
               ? Array.from({ length: 5 }).map((_, i) => (
                   <TableRow key={i}>
-                    {Array.from({ length: 5 }).map((_, j) => (
+                    {Array.from({ length: 6 }).map((_, j) => (
                       <TableCell key={j}>
                         <Skeleton className="h-4 w-full" />
                       </TableCell>
@@ -126,9 +188,25 @@ export function AdminPage() {
                     ) : null}
                   </TableCell>
                   <TableCell>{a.email}</TableCell>
-                  <TableCell>{a.email_verified ? 'Yes' : 'No'}</TableCell>
+                  <TableCell>
+                    <Switch
+                      checked={a.email_verified || a.is_admin}
+                      disabled={a.is_admin || rowBusy === a.id}
+                      aria-label={`Approve ${a.name}`}
+                      onCheckedChange={(next) => void toggleFlag(a, { email_verified: next })}
+                    />
+                  </TableCell>
                   <TableCell>
                     {a.created_at ? new Date(a.created_at).toLocaleDateString() : '—'}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Switch
+                      checked={a.is_banned}
+                      disabled={isSelf || rowBusy === a.id}
+                      title={isSelf ? "You can't ban yourself" : undefined}
+                      aria-label={`Ban ${a.name}`}
+                      onCheckedChange={(next) => void toggleFlag(a, { is_banned: next })}
+                    />
                   </TableCell>
                   <TableCell className="text-right">
                     <Switch

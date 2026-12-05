@@ -18,9 +18,29 @@ export function listAccounts(page = 1, perPage = 10) {
   )
 }
 
-export function setAdmin(id: string, is_admin: boolean) {
+export function updateAccount(
+  id: string,
+  changes: { is_admin?: boolean; is_banned?: boolean; email_verified?: boolean },
+) {
   return apiRequest<Account>(`/api/v1/admin/accounts/${id}`, {
     method: 'PATCH',
-    body: JSON.stringify({ is_admin }),
+    body: JSON.stringify(changes),
+  })
+}
+
+export function setAdmin(id: string, is_admin: boolean) {
+  return updateAccount(id, { is_admin })
+}
+
+export type AdminSettings = { require_approval: boolean }
+
+export function getSettings() {
+  return apiRequest<AdminSettings>('/api/v1/admin/settings', { method: 'GET' })
+}
+
+export function saveSettings(settings: AdminSettings) {
+  return apiRequest<AdminSettings>('/api/v1/admin/settings', {
+    method: 'PUT',
+    body: JSON.stringify(settings),
   })
 }

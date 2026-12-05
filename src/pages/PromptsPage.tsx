@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Navigate } from 'react-router-dom'
 import { AppShell } from '@/components/AppShell'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -16,19 +17,23 @@ const typeLabel = (t: string) => {
 }
 
 export function PromptsPage() {
-  const { user } = useAuth()
+  const { user, isLoading } = useAuth()
   const canEdit = !!user?.is_admin
   const [items, setItems] = useState<PromptItem[] | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
+    if (!canEdit) return
     listPrompts()
       .then(setItems)
       .catch((e) => setError(e.message))
-  }, [])
+  }, [canEdit])
 
   const update = (p: PromptItem) =>
     setItems((cur) => cur?.map((x) => (x.type === p.type ? p : x)) ?? cur)
+
+  if (isLoading) return null
+  if (!canEdit) return <Navigate to="/app" replace />
 
   return (
     <AppShell title="Prompts">
