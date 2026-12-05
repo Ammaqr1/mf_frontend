@@ -137,7 +137,7 @@ export function DocumentsPage() {
       setWatching(false)
       return
     }
-    const t = setInterval(() => void refresh(page), 2000)
+    const t = setInterval(() => void refresh(page), 10000)
     return () => clearInterval(t)
   }, [user, extracting, page, refresh])
 
