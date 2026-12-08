@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
-import { Plus, X } from 'lucide-react'
+import { Info, Plus, X } from 'lucide-react'
 import { AppShell } from '@/components/AppShell'
 import { Pagination } from '@/components/Pagination'
 import { Button } from '@/components/ui/button'
@@ -31,6 +31,45 @@ import {
   cancelExtraction,
   type DocumentItem,
 } from '@/api/documents'
+
+const ERROR_PREVIEW_CHARS = 120
+
+// Circled "i" next to a failed status; click to read the error, long ones are
+// truncated with a More / Less toggle.
+function ErrorInfo({ message }: { message: string }) {
+  const [open, setOpen] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const long = message.length > ERROR_PREVIEW_CHARS
+  return (
+    <span className="relative inline-flex">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-label="Show error"
+        title="Show error"
+        className="text-destructive hover:opacity-80"
+      >
+        <Info className="size-4" />
+      </button>
+      {open && (
+        <div className="absolute left-6 top-0 z-20 w-72 rounded-md border bg-popover p-3 text-xs text-destructive shadow-md">
+          <p className="break-words">
+            {long && !expanded ? `${message.slice(0, ERROR_PREVIEW_CHARS)}…` : message}
+          </p>
+          {long && (
+            <button
+              type="button"
+              className="mt-1 font-medium underline"
+              onClick={() => setExpanded((e) => !e)}
+            >
+              {expanded ? 'Less' : 'More'}
+            </button>
+          )}
+        </div>
+      )}
+    </span>
+  )
+}
 
 const MAX_SIZE = 50 * 1024 * 1024
 
@@ -365,7 +404,12 @@ export function DocumentsPage() {
                       ) : null}
                     </div>
                   ) : (
-                    d.status
+                    <span className="inline-flex items-center gap-1.5">
+                      {d.status}
+                      {d.status === 'failed' && d.error_message ? (
+                        <ErrorInfo message={d.error_message} />
+                      ) : null}
+                    </span>
                   )}
                 </TableCell>
                 <TableCell>{new Date(d.created_at).toLocaleDateString()}</TableCell>
@@ -410,9 +454,6 @@ export function DocumentsPage() {
                               ? 'Retry processing'
                               : 'Process'}
                         </Button>
-                        {d.status === 'failed' && d.error_message && (
-                          <span className="text-xs text-destructive">{d.error_message}</span>
-                        )}
                       </div>
                       {rowError[d.id] && d.status !== 'failed' && (
                         <p className="text-xs text-destructive">{rowError[d.id]}</p>

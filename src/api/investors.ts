@@ -101,7 +101,12 @@ export function refreshBenchmarksAmfi(id: string) {
   )
 }
 
-export function getBenchmarkJob(id: string, kind: 'ai' | 'amfi') {
+// Retry the NAV + scheme details + benchmark fetches of the CAS import.
+export function refreshNavData(id: string) {
+  return apiRequest<BenchmarkJob>(`/api/v1/users/${id}/nav-refresh`, { method: 'POST' }, true)
+}
+
+export function getBenchmarkJob(id: string, kind: 'ai' | 'amfi' | 'nav') {
   return apiRequest<BenchmarkJob>(
     `/api/v1/users/${id}/benchmark-status/${kind}`,
     { method: 'GET' },

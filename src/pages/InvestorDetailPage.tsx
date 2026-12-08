@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { ArrowLeft, CalendarDays, Download, Landmark, Sparkles, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Download, Landmark, RefreshCw, Sparkles, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Pagination } from '@/components/Pagination'
 import { AppShell } from '@/components/AppShell'
@@ -23,7 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { getBenchmarkJob, getInvestor, refreshBenchmarksAmfi, searchBenchmarks, type BenchmarkJob, type BenchmarkSearchResult, type Holding, type InvestorDetail } from '@/api/investors'
+import { getBenchmarkJob, getInvestor, refreshBenchmarksAmfi, refreshNavData, searchBenchmarks, type BenchmarkJob, type BenchmarkSearchResult, type Holding, type InvestorDetail } from '@/api/investors'
 
 const HORIZONS = [
   { key: '1y', years: 1, label: '1Y' },
@@ -143,6 +143,7 @@ export function InvestorDetailPage() {
   const [showAllNotes, setShowAllNotes] = useState(false)
   const [searching, setSearching] = useState(false)
   const [amfiBusy, setAmfiBusy] = useState(false)
+  const [navBusy, setNavBusy] = useState(false)
   const [exporting, setExporting] = useState<'pdf' | 'ppt' | null>(null)
 
   const runExport = async (kind: 'pdf' | 'ppt') => {
@@ -176,8 +177,8 @@ export function InvestorDetailPage() {
   }
 
   // Poll a background benchmark job until it finishes, then refresh + report.
-  const pollJob = async (kind: 'ai' | 'amfi', first: BenchmarkJob) => {
-    const setBusy = kind === 'ai' ? setSearching : setAmfiBusy
+  const pollJob = async (kind: 'ai' | 'amfi' | 'nav', first: BenchmarkJob) => {
+    const setBusy = kind === 'ai' ? setSearching : kind === 'nav' ? setNavBusy : setAmfiBusy
     setBusy(true)
     try {
       let job = first
@@ -220,9 +221,19 @@ export function InvestorDetailPage() {
     }
   }
 
+  const runNavRefresh = async () => {
+    setNavBusy(true)
+    try {
+      await pollJob('nav', await refreshNavData(id))
+    } catch (e) {
+      setNavBusy(false)
+      toast.error(safeMsg(e instanceof Error ? e.message : null))
+    }
+  }
+
   // resume the spinner if a job is still running after a page reload
   useEffect(() => {
-    ;(['ai', 'amfi'] as const).forEach((kind) => {
+    ;(['ai', 'amfi', 'nav'] as const).forEach((kind) => {
       getBenchmarkJob(id, kind)
         .then((job) => job.status === 'running' && void pollJob(kind, job))
         .catch(() => {})
@@ -302,7 +313,7 @@ export function InvestorDetailPage() {
           <Button
             size="sm"
             variant="outline"
-            disabled={searching || amfiBusy}
+            disabled={searching || amfiBusy || navBusy}
             onClick={runBenchmarkSearch}
             title="Search the web for benchmark returns as of the NAV date"
           >
@@ -311,11 +322,20 @@ export function InvestorDetailPage() {
           <Button
             size="sm"
             variant="outline"
-            disabled={searching || amfiBusy}
+            disabled={searching || amfiBusy || navBusy}
             onClick={runAmfiBenchmark}
             title="Update benchmark returns from the AMFI performance report"
           >
             <Landmark className="size-4" /> {amfiBusy ? 'Updating…' : 'AMFI benchmark'}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={searching || amfiBusy || navBusy}
+            onClick={runNavRefresh}
+            title="Retry fetching NAV, scheme details and benchmark data"
+          >
+            <RefreshCw className="size-4" /> {navBusy ? 'Fetching…' : 'Retry NAV data'}
           </Button>
           <Button size="sm" variant="outline" disabled={exporting !== null} onClick={() => runExport('pdf')}>
             <Download className="size-4" /> {exporting === 'pdf' ? 'Preparing…' : 'PDF'}
