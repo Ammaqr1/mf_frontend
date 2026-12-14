@@ -8,6 +8,7 @@ import { AppShell } from '@/components/AppShell'
 import {
   ColumnChart,
   DonutChart,
+  TimelineChart,
   HBarChart,
   inr,
   type ColumnPoint,
@@ -122,6 +123,7 @@ function flagConcentration(data: { label: string; value: number }[]) {
       : d,
   )
 }
+
 
 const pctText =(v: number | null) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`)
 const tone = (v: number | null) => (v == null ? '' : v >= 0 ? 'text-green-400' : 'text-red-400')
@@ -271,7 +273,21 @@ export function InvestorDetailPage() {
     const flow = [...months.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v)
     const funds = mergeFunds(data.holdings)
     const perf = HORIZONS.map((p) => ({ ...p, ...bucketsFor(funds, p.key, p.years) }))
-    return { byCategory, bySubCategory, byAmc, flow, perf }
+    // timeline: per fund, first transaction -> latest NAV date (or today), with every txn
+    const navTimes = data.holdings.map((h) => (h.nav_date ? new Date(h.nav_date).getTime() : 0))
+    const end = Math.max(...navTimes, 0) || Date.now()
+    const durations = data.holdings
+      .map((h) => {
+        const events = data.transactions
+          .filter((t) => t.scheme_id === h.id && t.date && t.amount_inr != null)
+          .map((t) => ({ t: new Date(t.date!).getTime(), amount: t.amount_inr! }))
+        if (!events.length) return null
+        const start = Math.min(...events.map((e) => e.t))
+        return { label: h.scheme_name ?? 'Unknown', start, end: Math.max(end, start), events }
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null)
+      .sort((a, b) => a.start - b.start)
+    return { byCategory, bySubCategory, byAmc, flow, perf, durations }
   }, [data])
 
   if (error) {
@@ -603,6 +619,18 @@ export function InvestorDetailPage() {
               b: h.total_cost ?? 0,
             }))}
           />
+        </CardContent>
+      </Card>
+
+      <Card data-export>
+        <CardHeader>
+          <CardTitle>Investment timeline</CardTitle>
+          <CardDescription>
+            When each fund was started and every buy / redemption since, oldest first. Hover for details.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <TimelineChart rows={charts.durations} />
         </CardContent>
       </Card>
 

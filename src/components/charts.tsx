@@ -214,3 +214,92 @@ export function ColumnChart({ data }: { data: ColumnPoint[] }) {
     </div>
   )
 }
+
+export type TimelineEvent = { t: number; amount: number }
+export type TimelineRow = { label: string; start: number; end: number; events: TimelineEvent[] }
+
+const fmtSpan = (ms: number) => {
+  const days = Math.round(ms / 86400000)
+  const y = Math.floor(days / 365)
+  const m = Math.floor((days % 365) / 30)
+  return [y ? `${y}y` : '', m || !y ? `${m}m` : ''].filter(Boolean).join(' ')
+}
+const fmtDay = (t: number) =>
+  new Date(t).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+
+// Gantt-style timeline: one row per fund on a shared date axis. The bar spans
+// first transaction -> end; dots are buys (green) and redemptions (red), sized by amount.
+export function TimelineChart({ rows }: { rows: TimelineRow[] }) {
+  const { bind, node } = useTip()
+  if (!rows.length) return <p className="text-sm text-muted-foreground">No transactions</p>
+
+  const LABEL_W = 170
+  const ROW_H = 34
+  const AXIS_H = 26
+  const W = 760
+  const plotW = W - LABEL_W - 16
+  const min = Math.min(...rows.map((r) => r.start))
+  const max = Math.max(...rows.map((r) => r.end), min + 86400000)
+  const x = (t: number) => LABEL_W + ((t - min) / (max - min)) * plotW
+  const maxAmt = Math.max(1, ...rows.flatMap((r) => r.events.map((e) => Math.abs(e.amount))))
+
+  // year gridlines
+  const ticks: number[] = []
+  for (let y = new Date(min).getFullYear() + 1; new Date(y, 0, 1).getTime() < max; y++)
+    ticks.push(new Date(y, 0, 1).getTime())
+
+  const H = rows.length * ROW_H + AXIS_H
+  return (
+    <div className="overflow-x-auto">
+      <svg width={W} height={H} role="img">
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={x(t)} x2={x(t)} y1={0} y2={H - AXIS_H} stroke="currentColor" strokeOpacity={0.12} />
+            <text x={x(t)} y={H - 8} textAnchor="middle" className="fill-muted-foreground text-[10px]">
+              {new Date(t).getFullYear()}
+            </text>
+          </g>
+        ))}
+        {rows.map((r, i) => {
+          const cy = i * ROW_H + ROW_H / 2
+          const label = r.label.length > 26 ? `${r.label.slice(0, 25)}…` : r.label
+          return (
+            <g key={r.label + i}>
+              <text x={0} y={cy + 4} className="fill-foreground text-[11px]">
+                {label}
+              </text>
+              <rect
+                x={x(r.start)}
+                y={cy - 5}
+                width={Math.max(3, x(r.end) - x(r.start))}
+                height={10}
+                rx={5}
+                fill={PALETTE[i % PALETTE.length]}
+                fillOpacity={0.55}
+                {...bind(`${r.label}: held ${fmtSpan(r.end - r.start)}, since ${fmtDay(r.start)}`)}
+              />
+              {r.events.map((e, j) => (
+                <circle
+                  key={j}
+                  cx={x(e.t)}
+                  cy={cy}
+                  r={2.5 + (Math.abs(e.amount) / maxAmt) * 4}
+                  fill={e.amount >= 0 ? '#4ade80' : '#f87171'}
+                  stroke="#000"
+                  strokeOpacity={0.35}
+                  {...bind(`${e.amount >= 0 ? 'Invested' : 'Redeemed'} ${inr(Math.abs(e.amount))} on ${fmtDay(e.t)}`)}
+                />
+              ))}
+            </g>
+          )
+        })}
+      </svg>
+      <div className="mt-1 flex gap-4 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-green-400" /> Invested</span>
+        <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-full bg-red-400" /> Redeemed</span>
+        <span>Dot size = amount</span>
+      </div>
+      {node}
+    </div>
+  )
+}
