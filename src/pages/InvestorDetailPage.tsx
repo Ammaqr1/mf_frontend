@@ -242,8 +242,34 @@ export function InvestorDetailPage() {
     setExporting(kind)
     try {
       const title = `${data?.name ?? 'Investor'} - portfolio report`
-      const { exportPdf, exportPpt } = await import('@/lib/exportReport')
-      await (kind === 'pdf' ? exportPdf : exportPpt)(document.body, title)
+      if (kind === 'pdf') {
+        if (!data || !charts) return
+        const { exportPortfolioReview } = await import('@/lib/portfolioPdf')
+        await exportPortfolioReview({
+          investor: data.name ?? 'Investor',
+          navDate: data.holdings.map((h) => h.nav_date).filter((d): d is string => !!d).sort().at(-1) ?? null,
+          holdings: data.holdings,
+          transactions: data.transactions,
+          byAmc: charts.byAmc,
+          byCategory: charts.byCategory,
+          bySubCategory: charts.bySubCategory,
+          perf: charts.perf,
+          aiPoints: (data.ai_notes ?? '')
+            .split('\n')
+            .map((l) => l.replace(/^\s*[*\-•]\s*(-\s*)?/, '').trim())
+            .filter(Boolean),
+          band: BAND,
+          versus: data.holdings.map((h) => ({
+            name: h.scheme_name ?? 'Unknown',
+            benchmark: h.benchmark,
+            fund: HORIZONS.map((p) => fundReturn(h, p.key, p.years)),
+            bench: HORIZONS.map((p) => h[`benchmark_return_${p.key}`]),
+          })),
+        })
+        return
+      }
+      const { exportPpt } = await import('@/lib/exportReport')
+      await exportPpt(document.body, title)
     } catch (e) {
       toast.error(safeMsg(e instanceof Error ? e.message : null, 'Export failed'))
     } finally {
@@ -490,9 +516,6 @@ export function InvestorDetailPage() {
           </Button>
           <Button size="sm" variant="outline" disabled={exporting !== null} onClick={() => runExport('pdf')}>
             <Download className="size-4" /> {exporting === 'pdf' ? 'Preparing…' : 'PDF'}
-          </Button>
-          <Button size="sm" variant="outline" disabled={exporting !== null} onClick={() => runExport('ppt')}>
-            <Download className="size-4" /> {exporting === 'ppt' ? 'Preparing…' : 'PPT'}
           </Button>
         </>
       }
