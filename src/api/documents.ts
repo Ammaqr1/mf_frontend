@@ -22,9 +22,9 @@ export type DocumentItem = {
   verified_at: string | null
 }
 
-export function listDocuments(page = 1, perPage = 10) {
+export function listDocuments(page = 1, perPage = 10, q = '') {
   return apiRequest<Page<DocumentItem>>(
-    `/api/v1/documents?page=${page}&per_page=${perPage}`,
+    `/api/v1/documents?page=${page}&per_page=${perPage}${q ? `&q=${encodeURIComponent(q)}` : ''}`,
     { method: 'GET' },
     true,
   )

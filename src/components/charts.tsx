@@ -114,12 +114,11 @@ export function HBarChart({
   const max = Math.max(1, ...rows.flatMap((r) => [r.a, r.b ?? 0]))
   return (
     <div className="space-y-3">
-      <div className="flex gap-4 text-xs text-muted-foreground">
+      <div className="flex justify-end gap-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
           <i className="size-2.5 rounded-sm" style={{ background: PALETTE[0] }} />
           {aLabel}
         </span>
-        {bLabel ? <span className="ml-auto">Value / {bLabel}</span> : null}
         {bLabel ? (
           <span className="flex items-center gap-1.5">
             <i className="size-2.5 rounded-sm bg-muted-foreground/40" />

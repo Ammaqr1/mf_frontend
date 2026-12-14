@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { ArrowLeft, CalendarDays, Download, Landmark, RefreshCw, Sparkles, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Download, Landmark, NotebookPen, RefreshCw, Sparkles, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Pagination } from '@/components/Pagination'
 import { AppShell } from '@/components/AppShell'
 import {
   ColumnChart,
@@ -13,6 +12,13 @@ import {
   inr,
   type ColumnPoint,
 } from '@/components/charts'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -24,7 +30,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { getBenchmarkJob, getInvestor, refreshBenchmarksAmfi, refreshNavData, searchBenchmarks, type BenchmarkJob, type BenchmarkSearchResult, type Holding, type InvestorDetail } from '@/api/investors'
+import { generateCriticFindings, saveInvestorNotes, getBenchmarkJob, getInvestor, refreshBenchmarksAmfi, refreshNavData, searchBenchmarks, type BenchmarkJob, type BenchmarkSearchResult, type Holding, type InvestorDetail } from '@/api/investors'
 
 const HORIZONS = [
   { key: '1y', years: 1, label: '1Y' },
@@ -40,7 +46,24 @@ function fundReturn(h: Holding, key: '1y' | '3y' | '5y', years: number): number 
   return (Math.pow(h.nav_inr / past, 1 / years) - 1) * 100
 }
 
-const TXN_PER_PAGE = 10
+// XIRR (annualised, %) of dated cash flows: bisection on the NPV. Needs at least one
+// outflow and one inflow; null if there is no sign change or no solution in range.
+function xirr(flows: { t: number; amount: number }[]): number | null {
+  if (!flows.some((f) => f.amount < 0) || !flows.some((f) => f.amount > 0)) return null
+  const t0 = Math.min(...flows.map((f) => f.t))
+  const npv = (r: number) =>
+    flows.reduce((sum, f) => sum + f.amount / Math.pow(1 + r, (f.t - t0) / (365 * 864e5)), 0)
+  let lo = -0.9999
+  let hi = 100
+  if (npv(lo) * npv(hi) > 0) return null
+  for (let i = 0; i < 200; i++) {
+    const mid = (lo + hi) / 2
+    if (npv(lo) * npv(mid) <= 0) hi = mid
+    else lo = mid
+  }
+  return ((lo + hi) / 2) * 100
+}
+
 const TOAST_MAX_CHARS = 120 // longer error text is replaced by a generic message
 
 const safeMsg = (msg: string | undefined | null, fallback = 'Something went wrong') =>
@@ -137,15 +160,82 @@ function sumBy<T>(items: T[], key: (t: T) => string, val: (t: T) => number) {
   return [...m.entries()].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value)
 }
 
+// The draft lives in this component, not the page: typing re-renders only the
+// dialog, instead of every chart and table on the investor page per keystroke.
+function NotesDialog({
+  open,
+  initial,
+  investorName,
+  onClose,
+  onSave,
+}: {
+  open: boolean
+  initial: string
+  investorName: string | null
+  onClose: () => void
+  onSave: (notes: string) => Promise<void>
+}) {
+  const [draft, setDraft] = useState(initial)
+  const [saving, setSaving] = useState(false)
+
+  // start from the saved note each time the dialog opens
+  useEffect(() => {
+    if (open) setDraft(initial)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  const save = async () => {
+    setSaving(true)
+    try {
+      await onSave(draft)
+      onClose()
+    } catch {
+      /* toast shown by the page; keep the dialog open */
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && !saving && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Advisory notes</DialogTitle>
+          <DialogDescription>Calls, goals, follow-ups for {investorName ?? 'this investor'}.</DialogDescription>
+        </DialogHeader>
+        <textarea
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          rows={8}
+          autoFocus
+          placeholder="Write a note…"
+          aria-label="Advisory notes"
+          className="block w-full resize-y rounded-md border bg-background px-3 py-2 text-sm"
+        />
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" disabled={saving} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={saving} onClick={save}>
+            {saving ? 'Saving…' : 'Save notes'}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function InvestorDetailPage() {
   const { id = '' } = useParams()
   const [data, setData] = useState<InvestorDetail | null>(null)
   const [error, setError] = useState('')
-  const [txnPage, setTxnPage] = useState(1)
   const [showAllNotes, setShowAllNotes] = useState(false)
   const [searching, setSearching] = useState(false)
   const [amfiBusy, setAmfiBusy] = useState(false)
   const [navBusy, setNavBusy] = useState(false)
+  const [criticBusy, setCriticBusy] = useState(false)
+  const [notesOpen, setNotesOpen] = useState(false)
+  const [notesExpanded, setNotesExpanded] = useState(false)
   const [exporting, setExporting] = useState<'pdf' | 'ppt' | null>(null)
 
   const runExport = async (kind: 'pdf' | 'ppt') => {
@@ -220,6 +310,34 @@ export function InvestorDetailPage() {
     } catch (e) {
       setAmfiBusy(false)
       toast.error(safeMsg(e instanceof Error ? e.message : null))
+    }
+  }
+
+  const openNotes = () => setNotesOpen(true)
+
+  // throws on failure so the dialog stays open with the typed text
+  const saveNotes = async (notes: string) => {
+    try {
+      const res = await saveInvestorNotes(id, notes)
+      setData((d) => (d ? { ...d, notes: res.notes } : d))
+      toast.success('Notes saved')
+    } catch (e) {
+      toast.error(safeMsg(e instanceof Error ? e.message : null, 'Could not save notes'))
+      throw e
+    }
+  }
+
+  const runCriticFindings = async () => {
+    setCriticBusy(true)
+    try {
+      const res = await generateCriticFindings(id)
+      setData((d) => (d ? { ...d, ai_notes: res.ai_notes } : d))
+      setShowAllNotes(false)
+      toast.success('Critic findings generated')
+    } catch (e) {
+      toast.error(safeMsg(e instanceof Error ? e.message : null, 'Could not generate critic findings'))
+    } finally {
+      setCriticBusy(false)
     }
   }
 
@@ -306,8 +424,6 @@ export function InvestorDetailPage() {
     )
   }
 
-  const txnPages = Math.max(1, Math.ceil(data.transactions.length / TXN_PER_PAGE))
-  const txnPageSafe = Math.min(txnPage, txnPages)
 
   const aiPoints = (data.ai_notes ?? '')
     .split('\n')
@@ -318,6 +434,8 @@ export function InvestorDetailPage() {
   const navDate =
     data.holdings.map((h) => h.nav_date).filter((d): d is string => !!d).sort().at(-1) ?? null
 
+  const notesLong = (data.notes?.length ?? 0) > 300 || (data.notes?.split('\n').length ?? 0) > 6
+
   const gain = data.market_value - data.total_cost
   const pct = data.total_cost ? (gain / data.total_cost) * 100 : 0
 
@@ -326,6 +444,23 @@ export function InvestorDetailPage() {
       title={data.name ?? 'User'}
       actions={
         <>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={openNotes}
+            title="Write advisory notes for this investor"
+          >
+            <NotebookPen className="size-4" /> {data.notes ? 'Edit notes' : 'Add notes'}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={criticBusy}
+            onClick={runCriticFindings}
+            title="Analyse the holdings from the CAS and generate critic findings"
+          >
+            <TriangleAlert className="size-4" /> {criticBusy ? 'Analysing…' : 'Critic findings'}
+          </Button>
           <Button
             size="sm"
             variant="outline"
@@ -363,7 +498,7 @@ export function InvestorDetailPage() {
       }
     >
       <Link to="/app/users" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" /> All users
+        <ArrowLeft className="size-4" /> Main board
       </Link>
 
       <Card data-export>
@@ -400,6 +535,7 @@ export function InvestorDetailPage() {
         <Kpi label="Schemes" value={String(data.holdings_count)} />
       </div>
 
+      <div className="grid gap-4">
       <Card
         data-export
         className="border-2 border-red-500/70 bg-red-950/30 shadow-[0_0_24px_rgba(239,68,68,0.35)]"
@@ -459,6 +595,38 @@ export function InvestorDetailPage() {
           )}
         </CardContent>
       </Card>
+
+      <Card data-html2canvas-ignore className="flex flex-col">
+        <CardHeader>
+          <CardTitle>Advisory notes</CardTitle>
+          <CardDescription>Your own notes on this investor.</CardDescription>
+        </CardHeader>
+        <CardContent className="text-sm">
+          {data.notes ? (
+            <>
+              <p className={`whitespace-pre-wrap break-words ${notesExpanded ? '' : 'line-clamp-6'}`}>
+                {data.notes}
+              </p>
+              {notesLong && (
+                <Button size="sm" variant="ghost" className="mt-2" onClick={() => setNotesExpanded((v) => !v)}>
+                  {notesExpanded ? 'Show less' : 'More'}
+                </Button>
+              )}
+            </>
+          ) : (
+            <p className="text-muted-foreground">No notes yet.</p>
+          )}
+        </CardContent>
+      </Card>
+      </div>
+
+      <NotesDialog
+        open={notesOpen}
+        initial={data.notes ?? ''}
+        investorName={data.name}
+        onClose={() => setNotesOpen(false)}
+        onSave={saveNotes}
+      />
 
            {charts.perf.map((p) => (
         <Card key={p.key} data-export>
@@ -659,10 +827,21 @@ export function InvestorDetailPage() {
                 <TableHead className="text-right">Invested</TableHead>
                 <TableHead className="text-right">Value</TableHead>
                 <TableHead className="text-right">Return</TableHead>
+                <TableHead className="text-right" title="Annualised return on the dated cash flows">XIRR</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {data.holdings.map((h) => {
+                const flows = data.transactions
+                  .filter((t) => t.scheme_id === h.id && t.date && t.amount_inr != null)
+                  .map((t) => ({ t: new Date(t.date!).getTime(), amount: -t.amount_inr! }))
+                if (h.market_value != null) {
+                  flows.push({
+                    t: h.nav_date ? new Date(h.nav_date).getTime() : Date.now(),
+                    amount: h.market_value,
+                  })
+                }
+                const x = xirr(flows)
                 const g = (h.market_value ?? 0) - (h.total_cost ?? 0)
                 const p = h.total_cost ? (g / h.total_cost) * 100 : 0
                 return (
@@ -683,52 +862,12 @@ export function InvestorDetailPage() {
                     <TableCell className={`text-right ${g >= 0 ? 'text-green-400' : 'text-red-400'}`}>
                       {p.toFixed(1)}%
                     </TableCell>
+                    <TableCell className={`text-right ${tone(x)}`}>{pctText(x)}</TableCell>
                   </TableRow>
                 )
               })}
             </TableBody>
           </Table>
-        </CardContent>
-      </Card>
-
-      <Card data-export>
-        <CardHeader>
-          <CardTitle>Recent transactions</CardTitle>
-          <CardDescription>Newest first, {TXN_PER_PAGE} per page</CardDescription>
-        </CardHeader>
-        <CardContent className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead className="text-right">Units</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {[...data.transactions].reverse().slice((txnPageSafe - 1) * TXN_PER_PAGE, txnPageSafe * TXN_PER_PAGE).map((t) => (
-                <TableRow key={t.transaction_id}>
-                  <TableCell>{fmtDate(t.date)}</TableCell>
-                  <TableCell className="max-w-80 truncate" title={t.description ?? ''}>
-                    {t.description}
-                  </TableCell>
-                  <TableCell className="text-right">{t.units?.toFixed(3) ?? '—'}</TableCell>
-                  <TableCell
-                    className={`text-right ${(t.amount_inr ?? 0) >= 0 ? 'text-green-400' : 'text-red-400'}`}
-                  >
-                    {inr(t.amount_inr)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-          <Pagination
-            page={txnPageSafe}
-            totalPages={txnPages}
-            total={data.transactions.length}
-            onPageChange={setTxnPage}
-          />
         </CardContent>
       </Card>
     </AppShell>

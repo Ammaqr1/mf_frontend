@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
-import { Info, Plus, X } from 'lucide-react'
+import { Info, Plus, Search, X } from 'lucide-react'
 import { AppShell } from '@/components/AppShell'
 import { Pagination } from '@/components/Pagination'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   Table,
@@ -92,6 +93,17 @@ export function DocumentsPage() {
   const [savingId, setSavingId] = useState<string | null>(null)
   const [rowError, setRowError] = useState<Record<string, string>>({})
   const [watching, setWatching] = useState(false)
+  const [search, setSearch] = useState('')
+  const [query, setQuery] = useState('')
+
+  // debounce typing; a new query restarts from page 1
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setQuery(search.trim())
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(t)
+  }, [search])
 
   async function onProcess(id: string) {
     setSavingId(id)
@@ -146,9 +158,9 @@ export function DocumentsPage() {
     }
   }
 
-  const refresh = useCallback(async (p: number) => {
+  const refresh = useCallback(async (p: number, q: string) => {
     try {
-      const res = await listDocuments(p)
+      const res = await listDocuments(p, 10, q)
       setDocs(res.items)
       setMeta({ total: res.total, totalPages: res.total_pages })
     } catch {
@@ -159,8 +171,8 @@ export function DocumentsPage() {
   useEffect(() => {
     if (!user) return
     setDocs(null)
-    void refresh(page)
-  }, [user, page, refresh])
+    void refresh(page, query)
+  }, [user, page, query, refresh])
 
   // Extraction runs in the background: poll while any document is being
   // processed (or a just-uploaded one hasn't started yet).
@@ -176,9 +188,9 @@ export function DocumentsPage() {
       setWatching(false)
       return
     }
-    const t = setInterval(() => void refresh(page), 10000)
+    const t = setInterval(() => void refresh(page, query), 10000)
     return () => clearInterval(t)
-  }, [user, extracting, page, refresh])
+  }, [user, extracting, page, query, refresh])
 
   if (isLoading) {
     return (
@@ -240,7 +252,9 @@ export function DocumentsPage() {
       setResult(verified)
       setWatching(true)
       // newest uploads are on page 1
-      if (page === 1) void refresh(1)
+      setSearch('')
+      setQuery('')
+      if (page === 1) void refresh(1, '')
       else setPage(1)
       setStage('done')
       setFile(null)
@@ -333,6 +347,17 @@ export function DocumentsPage() {
         </DialogContent>
       </Dialog>
 
+      <div className="relative max-w-sm">
+        <Search className="absolute left-2.5 top-2 size-4 text-muted-foreground" />
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search by file name"
+          className="pl-8"
+          aria-label="Search documents"
+        />
+      </div>
+
       <div className="rounded-xl border">
         <Table>
           <TableHeader>
@@ -360,7 +385,7 @@ export function DocumentsPage() {
             {docs?.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
-                  No uploads yet. Use the + button to upload a statement.
+                  {query ? `No documents match “${query}”.` : 'No uploads yet. Use the + button to upload a statement.'}
                 </TableCell>
               </TableRow>
             ) : null}

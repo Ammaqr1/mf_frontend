@@ -1,6 +1,8 @@
 import { apiRequest } from './client'
 import type { Page } from '@/components/Pagination'
 
+import type { Label } from './labels'
+
 export type InvestorSummary = {
   id: string
   name: string | null
@@ -12,6 +14,8 @@ export type InvestorSummary = {
   holdings_count: number
   total_cost: number
   market_value: number
+  nav_date: string | null // latest NAV date across holdings
+  labels: Label[] // the caller's labels on this investor
 }
 
 export type Holding = {
@@ -52,14 +56,15 @@ export type Transaction = {
 
 export type InvestorDetail = InvestorSummary & {
   address: string | null
+  notes?: string | null
   ai_notes?: string | null
   holdings: Holding[]
   transactions: Transaction[]
 }
 
-export function listInvestors(page = 1, perPage = 10) {
+export function listInvestors(page = 1, perPage = 10, q = '', labelId = '') {
   return apiRequest<Page<InvestorSummary>>(
-    `/api/v1/users?page=${page}&per_page=${perPage}`,
+    `/api/v1/users?page=${page}&per_page=${perPage}${q ? `&q=${encodeURIComponent(q)}` : ''}${labelId ? `&label_id=${labelId}` : ''}`,
     { method: 'GET' },
     true,
   )
@@ -67,6 +72,24 @@ export function listInvestors(page = 1, perPage = 10) {
 
 export function getInvestor(id: string) {
   return apiRequest<InvestorDetail>(`/api/v1/users/${id}`, { method: 'GET' }, true)
+}
+
+// Save the advisor's own notes for this investor.
+export function saveInvestorNotes(id: string, notes: string) {
+  return apiRequest<{ notes: string | null }>(
+    `/api/v1/users/${id}/notes`,
+    { method: 'PUT', body: JSON.stringify({ notes }) },
+    true,
+  )
+}
+
+// Generate the critic findings (AI bullet points) from the investor's CAS holdings.
+export function generateCriticFindings(id: string) {
+  return apiRequest<{ ai_notes: string | null }>(
+    `/api/v1/users/${id}/ai-notes`,
+    { method: 'POST' },
+    true,
+  )
 }
 
 export type BenchmarkSearchResult = {

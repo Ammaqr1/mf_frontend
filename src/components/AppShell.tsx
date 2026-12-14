@@ -39,7 +39,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'Manage',
     items: [
-      { label: 'Users', to: '/app/users', icon: Users },
+      { label: 'Main board', to: '/app/users', icon: Users },
       { label: 'Documents', to: '/app/documents', icon: FileText },
     ],
   },
