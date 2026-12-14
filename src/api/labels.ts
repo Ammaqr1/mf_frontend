@@ -1,6 +1,6 @@
 import { apiRequest } from './client'
 
-export type Label = { id: string; name: string; color: string }
+export type Label = { id: string; name: string; color: string; created_at?: string | null }
 
 export function listLabels() {
   return apiRequest<Label[]>('/api/v1/labels', { method: 'GET' }, true)

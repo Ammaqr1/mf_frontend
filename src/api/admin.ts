@@ -44,3 +44,48 @@ export function saveSettings(settings: AdminSettings) {
     body: JSON.stringify(settings),
   })
 }
+
+export type UploadStats = {
+  id: string
+  name: string
+  email: string
+  is_admin: boolean
+  is_banned: boolean
+  today: number
+  last_7_days: number
+  last_30_days: number
+  total: number
+  last_upload_at: string | null
+}
+
+export function listUploadStats(page = 1, perPage = 10, q = '') {
+  return apiRequest<Page<UploadStats>>(
+    `/api/v1/admin/upload-stats?page=${page}&per_page=${perPage}${q ? `&q=${encodeURIComponent(q)}` : ''}`,
+    { method: 'GET' },
+  )
+}
+
+export type UploadBucket = { label: string; count: number }
+export type UploadDetail = {
+  id: string
+  name: string
+  email: string
+  total: number
+  total_bytes: number
+  by_status: Record<string, number>
+  by_day: UploadBucket[]
+  by_week: UploadBucket[]
+  by_month: UploadBucket[]
+  recent: {
+    id: string
+    filename: string | null
+    status: string
+    size_bytes: number | null
+    created_at: string
+    error_message: string | null
+  }[]
+}
+
+export function getUploadDetail(accountId: string) {
+  return apiRequest<UploadDetail>(`/api/v1/admin/upload-stats/${accountId}`, { method: 'GET' })
+}

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Plus, Search, Tags } from 'lucide-react'
+import { Plus, Search } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { AppShell } from '@/components/AppShell'
 import { inr } from '@/components/charts'
 import { Pagination, type Page } from '@/components/Pagination'
 import { Button } from '@/components/ui/button'
-import { AssignLabelsDialog, LabelChip, ManageLabelsDialog } from '@/components/LabelUi'
+import { AssignLabelsDialog, LabelDots } from '@/components/LabelUi'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -29,8 +29,6 @@ export function InvestorsPage() {
   const [query, setQuery] = useState('')
   const [labels, setLabels] = useState<Label[]>([])
   const [labelFilter, setLabelFilter] = useState('')
-  const [manageOpen, setManageOpen] = useState(false)
-  const [refetch, setRefetch] = useState(0) // bump to reload the list
   const [assigning, setAssigning] = useState<InvestorSummary | null>(null)
 
   const loadLabels = () =>
@@ -63,29 +61,13 @@ export function InvestorsPage() {
     return () => {
       stale = true
     }
-  }, [page, query, labelFilter, refetch])
+  }, [page, query, labelFilter])
 
   const items = data?.items ?? null
   const loading = !data && !error
 
   return (
-    <AppShell
-      title="Main board"
-      actions={
-        <Button size="sm" variant="outline" onClick={() => setManageOpen(true)}>
-          <Tags className="size-4" /> Labels
-        </Button>
-      }
-    >
-      <ManageLabelsDialog
-        open={manageOpen}
-        labels={labels}
-        onClose={() => setManageOpen(false)}
-        onChanged={() => {
-          void loadLabels()
-          setRefetch((n) => n + 1)
-        }}
-      />
+    <AppShell title="Main board">
       <AssignLabelsDialog
         investor={assigning}
         labels={labels}
@@ -105,6 +87,10 @@ export function InvestorsPage() {
           placeholder="Search name, PAN or email"
           className="pl-8"
           aria-label="Search main board"
+          name="mainboard-search"
+          autoComplete="off"
+          data-lpignore="true"
+          data-1p-ignore
         />
       </div>
       {labels.length > 0 && (
@@ -176,14 +162,12 @@ export function InvestorsPage() {
                 >
                   <TableCell className="font-medium">{u.name ?? 'Unnamed'}</TableCell>
                   <TableCell>
-                    <div className="flex flex-wrap items-center gap-1">
-                      {u.labels.map((l) => (
-                        <LabelChip key={l.id} label={l} />
-                      ))}
+                    <div className="flex w-24 items-center gap-1">
+                      <LabelDots labels={u.labels} />
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="size-6"
+                        className="ml-auto size-6 shrink-0"
                         aria-label="Edit labels"
                         title="Edit labels"
                         onClick={(e) => {

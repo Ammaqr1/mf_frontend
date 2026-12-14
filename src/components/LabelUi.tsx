@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   Dialog,
   DialogContent,
@@ -9,8 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { createLabel, deleteLabel, setInvestorLabels, type Label } from '@/api/labels'
+import { setInvestorLabels, type Label } from '@/api/labels'
 
 export const LABEL_COLORS = ['#6366f1', '#ef4444', '#f59e0b', '#10b981', '#06b6d4', '#ec4899', '#8b5cf6', '#64748b']
 
@@ -25,98 +24,44 @@ export function LabelChip({ label }: { label: Label }) {
   )
 }
 
-const errMsg = (e: unknown, fallback: string) =>
-  e instanceof Error && e.message.length <= 120 ? e.message : fallback
+const MAX_DOTS = 4
 
-// Create / delete the caller's own labels.
-export function ManageLabelsDialog({
-  open,
-  labels,
-  onClose,
-  onChanged,
-}: {
-  open: boolean
-  labels: Label[]
-  onClose: () => void
-  onChanged: () => void
-}) {
-  const [name, setName] = useState('')
-  const [color, setColor] = useState(LABEL_COLORS[0])
-  const [busy, setBusy] = useState(false)
-
-  const add = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!name.trim()) return
-    setBusy(true)
-    try {
-      await createLabel(name.trim(), color)
-      setName('')
-      onChanged()
-    } catch (err) {
-      toast.error(errMsg(err, 'Could not create label'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const remove = async (l: Label) => {
-    if (!window.confirm(`Delete label "${l.name}"? It is removed from every investor.`)) return
-    try {
-      await deleteLabel(l.id)
-      onChanged()
-    } catch (err) {
-      toast.error(errMsg(err, 'Could not delete label'))
-    }
-  }
-
+// Fixed-height compact view for table rows: colour dots only (never wraps, so row
+// alignment is unaffected); hovering shows the label names.
+export function LabelDots({ labels }: { labels: Label[] }) {
+  if (labels.length === 0) return <span className="text-xs text-muted-foreground">—</span>
+  const shown = labels.slice(0, MAX_DOTS)
+  const extra = labels.length - shown.length
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Labels</DialogTitle>
-          <DialogDescription>Create labels, then attach them to investors on the Main board.</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={add} className="space-y-3">
-          <div className="flex gap-2">
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={40}
-              placeholder="New label name"
-              aria-label="Label name"
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex h-5 cursor-default items-center">
+          {shown.map((l, i) => (
+            <i
+              key={l.id}
+              className={`size-3.5 rounded-full border-2 border-background ${i > 0 ? '-ml-1' : ''}`}
+              style={{ background: l.color }}
             />
-            <Button type="submit" disabled={busy || !name.trim()}>
-              Add
-            </Button>
-          </div>
-          <div className="flex gap-2">
-            {LABEL_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setColor(c)}
-                aria-label={`Colour ${c}`}
-                className={`size-6 rounded-full border-2 ${color === c ? 'border-foreground' : 'border-transparent'}`}
-                style={{ background: c }}
-              />
-            ))}
-          </div>
-        </form>
-        <ul className="max-h-60 space-y-2 overflow-y-auto">
-          {labels.length === 0 && <li className="text-sm text-muted-foreground">No labels yet.</li>}
+          ))}
+          {extra > 0 && <span className="ml-1 text-xs text-muted-foreground">+{extra}</span>}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={6}>
+        <ul className="space-y-1">
           {labels.map((l) => (
-            <li key={l.id} className="flex items-center justify-between">
-              <LabelChip label={l} />
-              <Button size="icon" variant="ghost" className="size-7" onClick={() => remove(l)} aria-label={`Delete ${l.name}`}>
-                <Trash2 className="size-4" />
-              </Button>
+            <li key={l.id} className="flex items-center gap-2">
+              <i className="size-2.5 rounded-full" style={{ background: l.color }} />
+              {l.name}
             </li>
           ))}
         </ul>
-      </DialogContent>
-    </Dialog>
+      </TooltipContent>
+    </Tooltip>
   )
 }
+
+const errMsg = (e: unknown, fallback: string) =>
+  e instanceof Error && e.message.length <= 120 ? e.message : fallback
 
 // Tick which of the caller's labels are on one investor.
 export function AssignLabelsDialog({
@@ -167,7 +112,7 @@ export function AssignLabelsDialog({
         </DialogHeader>
         <ul className="max-h-72 space-y-2 overflow-y-auto">
           {labels.length === 0 && (
-            <li className="text-sm text-muted-foreground">No labels yet — create one with the Labels button first.</li>
+            <li className="text-sm text-muted-foreground">No labels yet — create some on the Labels page first.</li>
           )}
           {labels.map((l) => (
             <li key={l.id}>

@@ -1,11 +1,13 @@
 import { Link, useLocation } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import {
+  BarChart3,
   FileText,
   Home,
   LogOut,
   MessageSquareText,
   ShieldCheck,
+  Tags,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -41,6 +43,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { label: 'Main board', to: '/app/users', icon: Users },
       { label: 'Documents', to: '/app/documents', icon: FileText },
+      { label: 'Labels', to: '/app/labels', icon: Tags },
     ],
   },
 ]
@@ -62,6 +65,7 @@ export function AppShell({ children, title, actions }: AppShellProps) {
           label: 'Admin',
           items: [
             { label: 'Admin', to: '/app/admin', icon: ShieldCheck, end: true },
+            { label: 'Upload activity', to: '/app/admin/uploads', icon: BarChart3 },
             { label: 'Prompts', to: '/app/prompts', icon: MessageSquareText },
           ],
         },

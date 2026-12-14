@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
-import { Info, Plus, Search, X } from 'lucide-react'
+import { FileUp, Info, Plus, Search, X } from 'lucide-react'
 import { AppShell } from '@/components/AppShell'
 import { Pagination } from '@/components/Pagination'
 import { Button } from '@/components/ui/button'
@@ -93,6 +93,46 @@ export function DocumentsPage() {
   const [savingId, setSavingId] = useState<string | null>(null)
   const [rowError, setRowError] = useState<Record<string, string>>({})
   const [watching, setWatching] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const dropRef = useRef<(f: File) => void>(() => {})
+
+  // Drag & drop a PDF anywhere on the page (or onto the dialog's drop zone).
+  useEffect(() => {
+    let depth = 0
+    const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files')
+    const enter = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      depth++
+      setDragging(true)
+    }
+    const over = (e: DragEvent) => {
+      if (hasFiles(e)) e.preventDefault() // required, or the browser opens the file
+    }
+    const leave = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      depth = Math.max(0, depth - 1)
+      if (depth === 0) setDragging(false)
+    }
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      depth = 0
+      setDragging(false)
+      const f = e.dataTransfer?.files?.[0]
+      if (f) dropRef.current(f)
+    }
+    window.addEventListener('dragenter', enter)
+    window.addEventListener('dragover', over)
+    window.addEventListener('dragleave', leave)
+    window.addEventListener('drop', drop)
+    return () => {
+      window.removeEventListener('dragenter', enter)
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('dragleave', leave)
+      window.removeEventListener('drop', drop)
+    }
+  }, [])
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
 
@@ -217,7 +257,10 @@ export function DocumentsPage() {
   }
 
   function onSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const picked = e.target.files?.[0] ?? null
+    pickFile(e.target.files?.[0] ?? null)
+  }
+
+  function pickFile(picked: File | null) {
     setResult(null)
     setError(null)
     setStage('idle')
@@ -234,6 +277,13 @@ export function DocumentsPage() {
       return
     }
     setFile(picked)
+  }
+
+  // a PDF dropped on the page opens the upload dialog with it already selected
+  dropRef.current = (f: File) => {
+    if (busy) return
+    if (!open) onOpenChange(true)
+    pickFile(f)
   }
 
   async function onUpload() {
@@ -281,6 +331,15 @@ export function DocumentsPage() {
         </Button>
       }
     >
+      {dragging && !open && (
+        <div className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-background/80 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary px-16 py-12 text-lg font-medium">
+            <FileUp className="size-8 text-primary" />
+            Drop the PDF to upload
+          </div>
+        </div>
+      )}
+
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent>
           <DialogHeader>
@@ -297,13 +356,31 @@ export function DocumentsPage() {
               accept="application/pdf"
               onChange={onSelect}
               disabled={busy}
-              className="block w-full text-sm file:mr-3 file:rounded-md file:border file:bg-muted file:px-3 file:py-1.5"
+              className="hidden"
             />
-            {file && (
-              <p className="text-sm text-muted-foreground">
-                {file.name} · {(file.size / 1024 / 1024).toFixed(2)} MB
-              </p>
-            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => inputRef.current?.click()}
+              className={`flex w-full flex-col items-center gap-1 rounded-lg border-2 border-dashed px-4 py-8 text-center text-sm transition-colors ${
+                dragging ? 'border-primary bg-primary/10' : 'hover:bg-muted/50'
+              }`}
+            >
+              <FileUp className="size-6 text-muted-foreground" />
+              {file ? (
+                <>
+                  <span className="font-medium">{file.name}</span>
+                  <span className="text-muted-foreground">
+                    {(file.size / 1024 / 1024).toFixed(2)} MB · click or drop to replace
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="font-medium">Drag &amp; drop a PDF here</span>
+                  <span className="text-muted-foreground">or click to browse · max 50 MB</span>
+                </>
+              )}
+            </button>
             <div className="space-y-1">
               <label htmlFor="pdf-password" className="text-sm font-medium">
                 PDF password <span className="text-muted-foreground">(optional)</span>
@@ -311,7 +388,7 @@ export function DocumentsPage() {
               <input
                 id="pdf-password"
                 type="password"
-                autoComplete="off"
+                autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={busy}
@@ -355,6 +432,10 @@ export function DocumentsPage() {
           placeholder="Search by file name"
           className="pl-8"
           aria-label="Search documents"
+          name="documents-search"
+          autoComplete="off"
+          data-lpignore="true"
+          data-1p-ignore
         />
       </div>
 
@@ -444,7 +525,7 @@ export function DocumentsPage() {
                       <div className="flex gap-2">
                         <input
                           type="password"
-                          autoComplete="off"
+                          autoComplete="new-password"
                           placeholder="Enter correct PDF password"
                           value={newPasswords[d.id] ?? ''}
                           onChange={(e) =>
