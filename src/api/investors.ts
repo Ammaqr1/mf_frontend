@@ -136,3 +136,15 @@ export function getBenchmarkJob(id: string, kind: 'ai' | 'amfi' | 'nav') {
     true,
   )
 }
+
+export type Account = { id: string; name: string; email: string }
+export type AddedBy = {
+  added_by: Account | null
+  last_upload_by: Account | null
+  labels_by_account: (Account & { labels: { id: string; name: string; color: string }[] })[]
+}
+
+// Admin only: who added this investor and which labels each account put on it.
+export function getAddedBy(id: string) {
+  return apiRequest<AddedBy>(`/api/v1/users/${id}/added-by`, { method: 'GET' }, true)
+}

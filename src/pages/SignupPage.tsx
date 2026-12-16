@@ -88,7 +88,7 @@ export function SignupPage() {
             autoComplete="name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Akhil Jacob"
+            placeholder="Raman"
             required
           />
         </div>
@@ -102,7 +102,7 @@ export function SignupPage() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="akhil@getmydoctor.in"
+            placeholder="raman@gmail.com"
             required
           />
         </div>
@@ -115,7 +115,7 @@ export function SignupPage() {
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Min 8 chars, mixed case, digit, symbol"
+            placeholder="Min 12 chars, mixed case, digit, symbol"
             required
           />
           <p className="text-xs text-muted-foreground">

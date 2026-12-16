@@ -28,26 +28,29 @@ export type ReportInput = {
 
 // Square League look, matching the reference portfolio review.
 const C = {
-  bg: [249, 247, 242],
-  dark: [38, 50, 56],
-  gold: [184, 153, 90],
-  grey: [110, 110, 110],
-  line: [200, 195, 185],
+  bg: [17, 17, 17],
+  card: [30, 28, 22],
+  dark: [240, 236, 224],
+  gold: [179, 157, 107],
+  grey: [184, 174, 144],
+  line: [66, 60, 46],
+  onGold: [17, 17, 17],
 } as const
+// same palette as the Investor Details pie charts
 const PIE = [
-  [240, 160, 45],
-  [166, 100, 80],
-  [181, 135, 125],
-  [196, 150, 106],
-  [163, 144, 112],
-  [120, 140, 150],
-  [90, 110, 120],
-  [210, 190, 150],
+  [179, 157, 107],
+  [138, 118, 72],
+  [230, 213, 168],
+  [108, 94, 64],
+  [201, 166, 107],
+  [160, 140, 90],
+  [216, 196, 143],
+  [125, 106, 63],
 ] as const
 const BUCKET_RGB: Record<Bucket, readonly number[]> = {
-  Outperformed: [240, 160, 45],
-  'In-line': [166, 100, 80],
-  Underperformed: [181, 135, 125],
+  Outperformed: [22, 163, 74],
+  'In-line': [212, 160, 23],
+  Underperformed: [225, 29, 72],
 }
 
 const W = 595.28
@@ -103,13 +106,13 @@ export async function exportPortfolioReview(r: ReportInput) {
     const icon = size * 1.1
     const total = w1 + icon + 4 + w2
     let x = cx - total / 2
-    ink(light ? [255, 255, 255] : [0, 0, 0])
+    ink(light ? C.onGold : C.dark)
     doc.setFont('helvetica', 'bold')
     doc.text(sq, x, y)
     x += w1
     if (logo) doc.addImage(logo, 'JPEG', x, y - icon * 0.85, icon, icon)
     x += icon + 4
-    ink(light ? [255, 255, 255] : C.gold)
+    ink(light ? C.onGold : C.gold)
     doc.setFont('times', 'bold')
     doc.text('LEAGUE', x, y)
   }
@@ -117,11 +120,12 @@ export async function exportPortfolioReview(r: ReportInput) {
     pageBg()
     wordmark(W / 2, 36, 11)
     wordmark(W / 2, H - 26, 9)
+    ink(C.dark)
   }
   const newPage = (title: string) => {
     doc.addPage()
     chrome()
-    ink([0, 0, 0])
+    ink(C.dark)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(26)
     doc.text(title, W / 2, 84, { align: 'center' })
@@ -133,7 +137,7 @@ export async function exportPortfolioReview(r: ReportInput) {
   wordmark(W / 2, 90, 26)
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8.5)
-  ink([0, 0, 0])
+  ink(C.dark)
   doc.text('Wealth Management Solutions', W / 2, 106, { align: 'center' })
   ink(C.dark)
   doc.setFont('helvetica', 'bold')
@@ -148,7 +152,7 @@ export async function exportPortfolioReview(r: ReportInput) {
   stroke(C.gold)
   doc.setLineWidth(1.6)
   doc.roundedRect(W / 2 - nameW / 2, 500, nameW, 38, 8, 8, 'S')
-  ink([0, 0, 0])
+  ink(C.dark)
   doc.text(r.investor.toUpperCase(), W / 2, 524, { align: 'center' })
   doc.setFontSize(12)
   doc.text('www.squareleague.in', W / 2, 568, { align: 'center' })
@@ -202,7 +206,7 @@ export async function exportPortfolioReview(r: ReportInput) {
   const para = (text: string, title: string, size = 11) => {
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(size)
-    ink([0, 0, 0])
+    ink(C.dark)
     const lines = doc.splitTextToSize(text, W - M * 2) as string[]
     for (const l of lines) {
       room(size * 1.5, title)
@@ -215,7 +219,7 @@ export async function exportPortfolioReview(r: ReportInput) {
     room(40, title)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(13)
-    ink([0, 0, 0])
+    ink(C.dark)
     doc.text(text, M, y)
     y += 20
   }
@@ -229,7 +233,7 @@ export async function exportPortfolioReview(r: ReportInput) {
     room(lines.length * 16 + 6, 'CRITICAL FINDINGS')
     fill(C.gold)
     doc.circle(M + 3, y - 3.5, 2.2, 'F')
-    ink([0, 0, 0])
+    ink(C.dark)
     lines.forEach((l) => {
       doc.text(l, M + 16, y)
       y += 16
@@ -283,7 +287,7 @@ export async function exportPortfolioReview(r: ReportInput) {
   const header = () => {
     fill(C.gold)
     doc.rect(M - 28, y - 16, W - (M - 28) * 2, 30, 'F')
-    ink([255, 255, 255])
+    ink(C.onGold)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(9)
     doc.text('Fund Name', cols.name + 6, y + 3)
@@ -305,7 +309,7 @@ export async function exportPortfolioReview(r: ReportInput) {
       y = newPage('FUND HOLDINGS')
       header()
     }
-    ink([0, 0, 0])
+    ink(C.dark)
     lines.forEach((l, i) => doc.text(l, cols.name + 6, y + i * 12))
     doc.text(fmtDate(lastTxn.get(h.id) ?? null), cols.date, y, { align: 'center' })
     doc.text(num(h.total_cost ?? 0), cols.cost + 30, y, { align: 'right' })
@@ -319,7 +323,7 @@ export async function exportPortfolioReview(r: ReportInput) {
   })
   fill(C.gold)
   doc.rect(M - 28, y - 14, W - (M - 28) * 2, 26, 'F')
-  ink([255, 255, 255])
+  ink(C.onGold)
   doc.setFont('helvetica', 'bold')
   doc.text('Total', cols.date - 60, y + 3, { align: 'right' })
   doc.text(num(tc), cols.cost + 30, y + 3, { align: 'right' })
@@ -344,7 +348,7 @@ export async function exportPortfolioReview(r: ReportInput) {
     }
     const segs = pts.slice(1).map((p, i) => [p[0] - pts[i][0], p[1] - pts[i][1]])
     fill(col)
-    stroke([255, 255, 255])
+    stroke(C.bg)
     doc.setLineWidth(1.5)
     doc.lines(segs, pts[0][0], pts[0][1], [1, 1], 'FD', true)
   }
@@ -372,7 +376,7 @@ export async function exportPortfolioReview(r: ReportInput) {
     labels.forEach((l) => {
       const [name, v] = l.text.split('|')
       const tx = cx + l.side * (rad + 40)
-      stroke([190, 190, 190])
+      stroke(C.line)
       doc.setLineWidth(0.6)
       doc.line(l.ax, l.ay, tx, l.ly)
       doc.setFont('helvetica', 'normal')
@@ -381,16 +385,16 @@ export async function exportPortfolioReview(r: ReportInput) {
       const bw = Math.max(...nl.map((s) => doc.getTextWidth(s)), doc.getTextWidth(v)) + 12
       const bh = (nl.length + 1) * 11 + 6
       const bx = l.side === 1 ? tx : tx - bw
-      fill([255, 255, 255])
-      stroke([210, 210, 210])
+      fill(C.card)
+      stroke(C.line)
       doc.rect(bx, l.ly - bh / 2, bw, bh, 'FD')
-      ink([80, 80, 80])
+      ink(C.dark)
       nl.forEach((s, i) => doc.text(s, bx + 6, l.ly - bh / 2 + 12 + i * 11))
       doc.text(v, bx + 6, l.ly - bh / 2 + 12 + nl.length * 11)
     })
   }
   const pieHeader = (t: string, yy: number) => {
-    ink([0, 0, 0])
+    ink(C.dark)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(15)
     doc.text(t, W / 2, yy, { align: 'center' })
@@ -408,7 +412,7 @@ export async function exportPortfolioReview(r: ReportInput) {
 
   // ---------- performance ----------
   newPage('')
-  ink([0, 0, 0])
+  ink(C.dark)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(26)
   doc.text('FUND PERFORMANCE', W / 2, 84, { align: 'center' })
@@ -431,13 +435,13 @@ export async function exportPortfolioReview(r: ReportInput) {
       const ly = cy + rad + 20 + i * 14
       fill(d.color)
       doc.rect(cx - 70, ly - 7, 8, 8, 'F')
-      ink([60, 60, 60])
+      ink(C.dark)
       doc.text(`${d.label}  ${p2((d.value / sum) * 100)}`, cx - 58, ly)
     })
   }
   r.perf.forEach((p, i) => {
     const y0 = 128 + i * 212
-    ink([0, 0, 0])
+    ink(C.dark)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(17)
     doc.text(`${p.label.replace('Y', '')} YEAR`, W / 2, y0, { align: 'center' })
@@ -461,7 +465,7 @@ export async function exportPortfolioReview(r: ReportInput) {
   })
   doc.setFont('helvetica', 'italic')
   doc.setFontSize(7.5)
-  ink([0, 0, 0])
+  ink(C.dark)
   doc.text(
     doc.splitTextToSize(
       `Performance reflects each scheme's return against its benchmark over the stated period. Outperformed and Underperformed mean beating or trailing the benchmark by more than ${r.band.toFixed(2)} percentage point; Moderate (In-line) means within ±${r.band.toFixed(2)} percentage point. A scheme is rated only if both its own return and its benchmark return are available for the full period; other schemes are excluded. Each rated scheme is weighted by its current market value, and the three buckets total 100%.`,
@@ -490,7 +494,7 @@ export async function exportPortfolioReview(r: ReportInput) {
   const vHeader = () => {
     fill(C.gold)
     doc.rect(L, y - 14, W - L * 2, 28, 'F')
-    ink([255, 255, 255])
+    ink(C.onGold)
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(7.5)
     doc.text('Scheme / benchmark', L + 5, y + 3)
@@ -502,7 +506,7 @@ export async function exportPortfolioReview(r: ReportInput) {
     y += 26
   }
   vHeader()
-  const toneC = (v: number | null) => (v == null ? C.grey : v >= 0 ? [22, 130, 70] : [200, 40, 70])
+  const toneC = (v: number | null) => (v == null ? C.grey : v >= 0 ? [74, 222, 128] : [248, 113, 113])
   r.versus.forEach((row) => {
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(8)
@@ -513,7 +517,7 @@ export async function exportPortfolioReview(r: ReportInput) {
       y = newPage('FUND VS BENCHMARK')
       vHeader()
     }
-    ink([0, 0, 0])
+    ink(C.dark)
     nl.forEach((l, i) => doc.text(l, L + 5, y + i * 10))
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(7)
@@ -538,7 +542,7 @@ export async function exportPortfolioReview(r: ReportInput) {
   doc.addPage()
   fill(C.gold)
   doc.rect(0, 0, W, H, 'F')
-  ink([255, 255, 255])
+  ink(C.onGold)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(58)
   doc.text('THANK YOU', W / 2, 420, { align: 'center' })

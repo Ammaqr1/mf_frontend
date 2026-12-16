@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Plus, Search } from 'lucide-react'
+import { Info, Plus, Search } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { AppShell } from '@/components/AppShell'
 import { inr } from '@/components/charts'
 import { Pagination, type Page } from '@/components/Pagination'
 import { Button } from '@/components/ui/button'
 import { AssignLabelsDialog, LabelDots } from '@/components/LabelUi'
-import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -17,10 +16,84 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { listInvestors, type InvestorSummary } from '@/api/investors'
+import { getAddedBy, listInvestors, type AddedBy, type InvestorSummary } from '@/api/investors'
+import { useAuth } from '@/context/AuthContext'
 import { listLabels, type Label } from '@/api/labels'
 
+function AddedByInfo({ id }: { id: string }) {
+  const [open, setOpen] = useState(false)
+  const [info, setInfo] = useState<AddedBy | null>(null)
+  const [err, setErr] = useState('')
+  const load = () => {
+    setOpen(true)
+    if (!info) getAddedBy(id).then(setInfo).catch((e) => setErr(e.message))
+  }
+  const who = (a: { name: string; email: string } | null) =>
+    a ? (
+      <span className="block break-all">
+        <span className="block font-medium">{a.name}</span>
+        <span className="block text-muted-foreground">{a.email}</span>
+      </span>
+    ) : (
+      '—'
+    )
+  return (
+    <span
+      className="relative inline-flex"
+      onMouseEnter={load}
+      onMouseLeave={() => setOpen(false)}
+      onClick={(e) => e.stopPropagation()}
+    >
+      <button
+        type="button"
+        aria-label="Who added this investor"
+        className="rounded-full text-muted-foreground hover:text-primary"
+        onClick={load}
+      >
+        <Info className="size-4" />
+      </button>
+      {open && (
+        <div className="absolute left-5 top-0 z-50 w-72 rounded-lg border bg-popover p-3 text-xs text-popover-foreground shadow-lg">
+          {err ? (
+            <p className="text-destructive">{err}</p>
+          ) : !info ? (
+            <p className="text-muted-foreground">Loading…</p>
+          ) : (
+            <div className="space-y-2">
+              <div><p className="text-muted-foreground">Added by</p>{who(info.added_by)}</div>
+              {info.last_upload_by && info.last_upload_by.id !== info.added_by?.id && (
+                <div><p className="text-muted-foreground">Last statement by</p>{who(info.last_upload_by)}</div>
+              )}
+              <div>
+                <p className="mb-1 text-muted-foreground">Labels</p>
+                {info.labels_by_account.length === 0 ? (
+                  <p>None</p>
+                ) : (
+                  info.labels_by_account.map((a) => (
+                    <div key={a.id} className="mb-1">
+                      <p className="font-medium">{a.name}</p>
+                      <div className="flex flex-wrap gap-1">
+                        {a.labels.map((l) => (
+                          <span key={l.id} className="inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5">
+                            <i className="size-2 rounded-full" style={{ background: l.color }} />
+                            {l.name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </span>
+  )
+}
+
 export function InvestorsPage() {
+  const { user } = useAuth()
   const navigate = useNavigate()
   const [data, setData] = useState<Page<InvestorSummary> | null>(null)
   const [page, setPage] = useState(1)
@@ -125,14 +198,13 @@ export function InvestorsPage() {
               <TableHead className="text-right">Invested</TableHead>
               <TableHead className="text-right">Market value</TableHead>
               <TableHead>NAV date</TableHead>
-              <TableHead className="text-right">Returns</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading
               ? Array.from({ length: 5 }).map((_, i) => (
                   <TableRow key={i}>
-                    {Array.from({ length: 8 }).map((_, j) => (
+                    {Array.from({ length: 7 }).map((_, j) => (
                       <TableCell key={j}>
                         <Skeleton className="h-4 w-full" />
                       </TableCell>
@@ -143,7 +215,7 @@ export function InvestorsPage() {
 
             {items?.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
                   {query
                     ? `No results for “${query}”.`
                     : 'Nothing here yet. Upload and process a statement on the Documents page to create investor profiles.'}
@@ -152,15 +224,18 @@ export function InvestorsPage() {
             ) : null}
 
             {items?.map((u) => {
-              const gain = u.market_value - u.total_cost
-              const pct = u.total_cost ? (gain / u.total_cost) * 100 : 0
               return (
                 <TableRow
                   key={u.id}
                   className="cursor-pointer"
                   onClick={() => navigate(`/app/users/${u.id}`)}
                 >
-                  <TableCell className="font-medium">{u.name ?? 'Unnamed'}</TableCell>
+                  <TableCell className="font-medium">
+                    <span className="inline-flex items-center gap-1.5">
+                      {u.name ?? 'Unnamed'}
+                      {user?.is_admin ? <AddedByInfo id={u.id} /> : null}
+                    </span>
+                  </TableCell>
                   <TableCell>
                     <div className="flex w-24 items-center gap-1">
                       <LabelDots labels={u.labels} />
@@ -187,12 +262,6 @@ export function InvestorsPage() {
                     {u.nav_date
                       ? new Date(u.nav_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
                       : '—'}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <Badge variant={gain >= 0 ? 'default' : 'destructive'}>
-                      {gain >= 0 ? '+' : ''}
-                      {pct.toFixed(1)}%
-                    </Badge>
                   </TableCell>
                 </TableRow>
               )
