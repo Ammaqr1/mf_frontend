@@ -107,3 +107,23 @@ export async function apiRequest<T>(
   return body as T
 }
 
+
+// Fetch a file (with the session cookie) and save it in the browser.
+export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  let response = await fetch(`${API_BASE}${path}`, { credentials: 'include' })
+  if (response.status === 401 && (await refreshAccessToken())) {
+    response = await fetch(`${API_BASE}${path}`, { credentials: 'include' })
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    throw new Error(getErrorMessage(body))
+  }
+  const name =
+    /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName
+  const url = URL.createObjectURL(await response.blob())
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
+}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
-import { FileUp, Info, Plus, Search, X } from 'lucide-react'
+import { Download, FileUp, Info, Plus, Search, X } from 'lucide-react'
 import { AppShell } from '@/components/AppShell'
 import { Pagination } from '@/components/Pagination'
 import { Button } from '@/components/ui/button'
@@ -22,6 +22,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { useAuth } from '@/context/AuthContext'
+import { downloadFile } from '@/api/client'
 import {
   getUploadUrl,
   uploadToS3,
@@ -518,8 +519,23 @@ export function DocumentsPage() {
                     </span>
                   )}
                 </TableCell>
-                <TableCell>{new Date(d.created_at).toLocaleDateString()}</TableCell>
+                <TableCell>{new Date(d.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</TableCell>
                 <TableCell>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="mb-2"
+                    title="Download unlocked PDF"
+                    disabled={d.password_valid === false}
+                    onClick={() =>
+                      downloadFile(
+                        `/api/v1/documents/${d.id}/download`,
+                        d.original_filename ?? 'statement.pdf',
+                      ).catch((e) => window.alert(e.message))
+                    }
+                  >
+                    <Download className="size-3.5" /> Download
+                  </Button>
                   {d.credential_id !== user.id && !user.is_admin ? null : d.password_valid === false ? (
                     <div className="space-y-1">
                       <div className="flex gap-2">
