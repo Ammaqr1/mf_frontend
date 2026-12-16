@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Info, Plus, Search } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { AppShell } from '@/components/AppShell'
@@ -24,7 +25,19 @@ function AddedByInfo({ id }: { id: string }) {
   const [open, setOpen] = useState(false)
   const [info, setInfo] = useState<AddedBy | null>(null)
   const [err, setErr] = useState('')
+  const btn = useRef<HTMLButtonElement>(null)
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0 })
   const load = () => {
+    // fixed position so the table's scroll area can't clip the card; flip up near the bottom
+    const r = btn.current?.getBoundingClientRect()
+    if (r) {
+      const left = Math.min(r.right, window.innerWidth - 300)
+      setPos(
+        r.top > window.innerHeight / 2
+          ? { left, bottom: window.innerHeight - r.bottom }
+          : { left, top: r.top },
+      )
+    }
     setOpen(true)
     if (!info) getAddedBy(id).then(setInfo).catch((e) => setErr(e.message))
   }
@@ -45,6 +58,7 @@ function AddedByInfo({ id }: { id: string }) {
       onClick={(e) => e.stopPropagation()}
     >
       <button
+        ref={btn}
         type="button"
         aria-label="Who added this investor"
         className="rounded-full text-muted-foreground hover:text-primary"
@@ -52,8 +66,13 @@ function AddedByInfo({ id }: { id: string }) {
       >
         <Info className="size-4" />
       </button>
-      {open && (
-        <div className="absolute left-5 top-0 z-50 w-72 rounded-lg border bg-popover p-3 text-xs text-popover-foreground shadow-lg">
+      {open && createPortal(
+        <div
+          style={{ position: 'fixed', ...pos }}
+          className="z-[100] w-72 max-h-[70vh] overflow-auto rounded-lg border bg-popover p-3 text-xs text-popover-foreground shadow-lg"
+          onMouseEnter={() => setOpen(true)}
+          onMouseLeave={() => setOpen(false)}
+        >
           {err ? (
             <p className="text-destructive">{err}</p>
           ) : !info ? (
@@ -86,7 +105,8 @@ function AddedByInfo({ id }: { id: string }) {
               </div>
             </div>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
     </span>
   )
