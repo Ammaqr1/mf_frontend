@@ -7,6 +7,7 @@ import { inr } from '@/components/charts'
 import { Pagination, type Page } from '@/components/Pagination'
 import { Button } from '@/components/ui/button'
 import { AssignLabelsDialog, LabelDots } from '@/components/LabelUi'
+import { IncomingInvites } from '@/components/ShareUi'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -161,6 +162,7 @@ export function InvestorsPage() {
 
   return (
     <AppShell title="Main board">
+      <IncomingInvites onAccepted={() => window.location.reload()} />
       <AssignLabelsDialog
         investor={assigning}
         labels={labels}

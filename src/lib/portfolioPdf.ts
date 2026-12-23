@@ -1,8 +1,10 @@
 import type { jsPDF as JsPDF } from 'jspdf'
 import logoUrl from '@/assets/sql_logo.jpeg'
 import type { Holding, Transaction } from '@/api/investors'
+import { PALETTE } from '@/components/charts'
 
-type Slice = { label: string; value: number }
+// color: hex override, e.g. the red concentration shades from the Investor Details page
+type Slice = { label: string; value: number; color?: string }
 type Bucket = 'Outperformed' | 'In-line' | 'Underperformed'
 export type PerfInput = {
   label: string
@@ -36,17 +38,22 @@ const C = {
   line: [66, 60, 46],
   onGold: [17, 17, 17],
 } as const
-// same palette as the Investor Details pie charts
-const PIE = [
-  [179, 157, 107],
-  [138, 118, 72],
-  [230, 213, 168],
-  [108, 94, 64],
-  [201, 166, 107],
-  [160, 140, 90],
-  [216, 196, 143],
-  [125, 106, 63],
-] as const
+const hexRgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+// Investor Details pie palette (same source as the on-screen DonutChart)
+const PIE = PALETTE.map(hexRgb)
+// Critical findings card, matching the red card on the Investor Details page
+// (Tailwind red-* tones pre-blended over the dark page background)
+const RED = {
+  glow: [[30, 17, 17], [42, 19, 19], [60, 22, 22]],
+  card: [33, 15, 15],
+  head: [54, 20, 20],
+  border: [172, 53, 53],
+  rule: [110, 35, 35],
+  title: [248, 113, 113],
+  sub: [205, 135, 135],
+  dot: [239, 68, 68],
+  ring: [120, 30, 30],
+} as const
 const BUCKET_RGB: Record<Bucket, readonly number[]> = {
   Outperformed: [22, 163, 74],
   'In-line': [212, 160, 23],
@@ -138,7 +145,6 @@ export async function exportPortfolioReview(r: ReportInput) {
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8.5)
   ink(C.dark)
-  doc.text('Wealth Management Solutions', W / 2, 106, { align: 'center' })
   ink(C.dark)
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(64)
@@ -179,24 +185,49 @@ export async function exportPortfolioReview(r: ReportInput) {
   })
   const rated = r.perf.filter((p) => p.rated > 0)
 
-  const findings: string[] = []
+  // lead: bold red heading; subs: indented "label: text" lines
+  type Finding = { lead?: string; text: string; subs?: [string, string][] }
+  const findings: Finding[] = [
+    // first item mirrors the Investor Details card
+    {
+      lead: 'Underperformance cost vs benchmark.',
+      text: `For each rated fund that trails its benchmark by more than ${r.band.toFixed(2)} pp, loss = units held x (NAV had it grown at the benchmark return - actual NAV), over the whole period:`,
+      subs: r.perf.map((p) => [
+        `${p.label}:`,
+        p.shortfall > 0
+          ? `Rs. ${num(p.shortfall, 0)} across ${p.shortfallFunds.length} fund${p.shortfallFunds.length > 1 ? 's' : ''} - largest: ${p.shortfallFunds[0].name} (Rs. ${num(p.shortfallFunds[0].loss, 0)})`
+          : 'no underperforming rated funds',
+      ]),
+    },
+  ]
   if (r.byAmc.length > 5)
-    findings.push(
-      `The portfolio is spread across ${r.byAmc.length} AMCs, above the ideal limit of five. More fund houses add tracking effort without improving diversification.`,
-    )
+    findings.push({
+      lead: 'Too many fund houses.',
+      text: `The portfolio is spread across ${r.byAmc.length} AMCs, above the ideal limit of five. More fund houses add tracking effort without improving diversification.`,
+    })
   if (top && topPct > 30)
-    findings.push(`${top.label} alone holds ${p2(topPct)} of the portfolio, so the portfolio depends heavily on a single fund house.`)
+    findings.push({
+      lead: 'AMC concentration.',
+      text: `${top.label} alone holds ${p2(topPct)} of the portfolio, so the portfolio depends heavily on a single fund house.`,
+    })
   if (topSub && pct(topSub.value, total) > 30)
-    findings.push(`${p2(pct(topSub.value, total))} of the portfolio is in a single sub-category: ${topSub.label}.`)
-  if (!hasDefensive) findings.push('The portfolio has no debt or hybrid allocation, so there is no defensive cushion against sharp equity market corrections.')
+    findings.push({
+      lead: 'Sub-category concentration.',
+      text: `${p2(pct(topSub.value, total))} of the portfolio is in a single sub-category: ${topSub.label}.`,
+    })
+  if (!hasDefensive)
+    findings.push({
+      lead: 'No defensive allocation.',
+      text: 'The portfolio has no debt or hybrid allocation, so there is no defensive cushion against sharp equity market corrections.',
+    })
   rated.forEach((p) => {
     const q = perfPct(p)
-    findings.push(
-      `Over the ${p.label} period, ${p2(q.under)} of the rated portfolio underperformed its benchmark, ${p2(q.out)} outperformed and ${p2(q.mid)} performed in line.` +
-        (p.shortfall > 0 ? ` Estimated shortfall versus benchmark: Rs. ${num(p.shortfall, 0)}.` : ''),
-    )
+    findings.push({
+      lead: `${p.label} performance.`,
+      text: `${p2(q.under)} of the rated portfolio underperformed its benchmark, ${p2(q.out)} outperformed and ${p2(q.mid)} performed in line.`,
+    })
   })
-  r.aiPoints.forEach((pt) => findings.push(pt))
+  r.aiPoints.forEach((pt) => findings.push({ text: pt }))
 
   // ---------- text helpers ----------
   let y = 0
@@ -225,20 +256,121 @@ export async function exportPortfolioReview(r: ReportInput) {
   }
 
   // ---------- critical findings ----------
-  y = newPage('CRITICAL FINDINGS')
-  for (const f of findings) {
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(11)
-    const lines = doc.splitTextToSize(f, W - M * 2 - 16) as string[]
-    room(lines.length * 16 + 6, 'CRITICAL FINDINGS')
-    fill(C.gold)
-    doc.circle(M + 3, y - 3.5, 2.2, 'F')
-    ink(C.dark)
-    lines.forEach((l) => {
-      doc.text(l, M + 16, y)
-      y += 16
+  {
+    const CX = M - 20 // card left edge
+    const CW = W - CX * 2
+    const TX = CX + 34 // text left edge (bullet sits at CX + 22)
+    const TW = CX + CW - 20 - TX
+    const HEAD = 58 // header band height
+    const TOP = 100
+    const BOTTOM = H - 58
+    const LH = 14.5 // body line height
+    const SUB_IN = 12 // sub-line indent
+    // measure each finding once; lines are drawn later in the same fonts
+    const laid = findings.map((f) => {
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(10.5)
+      const body = doc.splitTextToSize(f.text, TW) as string[]
+      const subs = (f.subs ?? []).map(([label, text]) => {
+        doc.setFont('helvetica', 'bold')
+        const lw = doc.getTextWidth(`${label} `)
+        doc.setFont('helvetica', 'normal')
+        // first line starts after the bold label
+        const first = doc.splitTextToSize(text, TW - SUB_IN - lw) as string[]
+        const rest = first.length > 1 ? (doc.splitTextToSize(first.slice(1).join(' '), TW - SUB_IN) as string[]) : []
+        return { label, lw, lines: [first[0], ...rest] }
+      })
+      const h = (f.lead ? LH + 1 : 0) + body.length * LH + subs.reduce((s, x) => s + x.lines.length * 13, 0) + (subs.length ? 4 : 0) + 12
+      return { f, body, subs, h }
     })
-    y += 6
+    // paginate: as many findings per card as fit between TOP and BOTTOM
+    const pages: (typeof laid)[] = [[]]
+    let used = HEAD + 22
+    laid.forEach((it) => {
+      if (pages.at(-1)!.length && TOP + used + it.h + 10 > BOTTOM) {
+        pages.push([])
+        used = HEAD + 22
+      }
+      pages.at(-1)!.push(it)
+      used += it.h
+    })
+
+    pages.forEach((items, pi) => {
+      newPage('')
+      const ch = HEAD + 22 + items.reduce((s, it) => s + it.h, 0) + 2
+      // red glow, then the card
+      ;[8, 5, 2.5].forEach((g, i) => {
+        fill(RED.glow[i])
+        doc.roundedRect(CX - g, TOP - g, CW + g * 2, ch + g * 2, 10 + g, 10 + g, 'F')
+      })
+      fill(RED.card)
+      doc.roundedRect(CX, TOP, CW, ch, 10, 10, 'F')
+      // header band (rounded top, square bottom)
+      fill(RED.head)
+      doc.roundedRect(CX, TOP, CW, HEAD, 10, 10, 'F')
+      doc.rect(CX, TOP + HEAD - 12, CW, 12, 'F')
+      stroke(RED.rule)
+      doc.setLineWidth(0.8)
+      doc.line(CX, TOP + HEAD, CX + CW, TOP + HEAD)
+      stroke(RED.border)
+      doc.setLineWidth(2)
+      doc.roundedRect(CX, TOP, CW, ch, 10, 10, 'S')
+      // live dot + warning triangle + title
+      fill(RED.ring)
+      doc.circle(CX + 20, TOP + 22, 6.5, 'F')
+      fill(RED.dot)
+      doc.circle(CX + 20, TOP + 22, 3.8, 'F')
+      const tx = CX + 34
+      fill(RED.title)
+      doc.triangle(tx, TOP + 29, tx + 16, TOP + 29, tx + 8, TOP + 14, 'F')
+      ink(RED.head)
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(10)
+      doc.text('!', tx + 8, TOP + 27.5, { align: 'center' })
+      ink(RED.title)
+      doc.setFontSize(17)
+      doc.text(`CRITICAL FINDINGS${pi ? ' (continued)' : ''}`, tx + 24, TOP + 28)
+      ink(RED.sub)
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(9.5)
+      doc.text('Issues that may be costing you money - review these first.', CX + 14, TOP + 47)
+
+      let yy = TOP + HEAD + 24
+      items.forEach(({ f, body, subs }) => {
+        fill(RED.dot)
+        doc.circle(CX + 22, yy - 3.6, 2.6, 'F')
+        if (f.lead) {
+          ink(RED.title)
+          doc.setFont('helvetica', 'bold')
+          doc.setFontSize(11)
+          doc.text(f.lead, TX, yy)
+          yy += LH + 1
+        }
+        ink(C.dark)
+        doc.setFont('helvetica', 'normal')
+        doc.setFontSize(10.5)
+        body.forEach((l) => {
+          doc.text(l, TX, yy)
+          yy += LH
+        })
+        if (subs.length) yy += 4
+        doc.setFontSize(9.5)
+        subs.forEach((s) => {
+          s.lines.forEach((l, i) => {
+            if (i === 0) {
+              ink(C.dark)
+              doc.setFont('helvetica', 'bold')
+              doc.text(s.label, TX + SUB_IN, yy)
+            }
+            ink(/^Rs\./.test(s.lines[0]) ? RED.title : C.grey) // a shortfall amount reads in red
+            doc.setFont('helvetica', 'normal')
+            doc.text(l, TX + SUB_IN + (i === 0 ? s.lw : 0), yy)
+            yy += 13
+          })
+        })
+        yy += 12
+      })
+    })
   }
 
   // ---------- comments ----------
@@ -352,20 +484,22 @@ export async function exportPortfolioReview(r: ReportInput) {
     doc.setLineWidth(1.5)
     doc.lines(segs, pts[0][0], pts[0][1], [1, 1], 'FD', true)
   }
-  const pie = (cx: number, cy: number, rad: number, data: (Slice & { color?: readonly number[] })[]) => {
+  const pie = (cx: number, cy: number, rad: number, data: Slice[]) => {
     const sum = data.reduce((s, d) => s + d.value, 0)
     if (sum <= 0) return
     let a = 0
-    const labels: { side: 1 | -1; ly: number; ax: number; ay: number; text: string }[] = []
+    const labels: { side: 1 | -1; ly: number; ax: number; ay: number; text: string; col: number[] }[] = []
     data.forEach((d, i) => {
       const sweep = (d.value / sum) * Math.PI * 2
+      // same color the on-screen DonutChart gives this slice
+      const col = d.color ? hexRgb(d.color) : PIE[i % PIE.length]
       if (data.length === 1) {
-        fill(d.color ?? PIE[0])
+        fill(col)
         doc.circle(cx, cy, rad, 'F')
-      } else wedge(cx, cy, rad, a, a + sweep, d.color ?? PIE[i % PIE.length])
+      } else wedge(cx, cy, rad, a, a + sweep, col)
       const mid = a + sweep / 2
       const side: 1 | -1 = Math.sin(mid) >= 0 ? 1 : -1
-      labels.push({ side, ly: cy - (rad + 22) * Math.cos(mid), ax: cx + rad * Math.sin(mid), ay: cy - rad * Math.cos(mid), text: `${d.label}|${p2((d.value / sum) * 100)}` })
+      labels.push({ side, ly: cy - (rad + 22) * Math.cos(mid), ax: cx + rad * Math.sin(mid), ay: cy - rad * Math.cos(mid), text: `${d.label}|${p2((d.value / sum) * 100)}`, col })
       a += sweep
     })
     // nudge labels on each side so they do not overlap
@@ -382,15 +516,17 @@ export async function exportPortfolioReview(r: ReportInput) {
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(8.5)
       const nl = doc.splitTextToSize(name, 110) as string[]
-      const bw = Math.max(...nl.map((s) => doc.getTextWidth(s)), doc.getTextWidth(v)) + 12
+      const bw = Math.max(...nl.map((s) => doc.getTextWidth(s)), doc.getTextWidth(v)) + 22
       const bh = (nl.length + 1) * 11 + 6
       const bx = l.side === 1 ? tx : tx - bw
       fill(C.card)
       stroke(C.line)
       doc.rect(bx, l.ly - bh / 2, bw, bh, 'FD')
+      fill(l.col) // swatch keyed to the slice, like the on-screen legend
+      doc.rect(bx + 5, l.ly - bh / 2 + 5, 7, 7, 'F')
       ink(C.dark)
-      nl.forEach((s, i) => doc.text(s, bx + 6, l.ly - bh / 2 + 12 + i * 11))
-      doc.text(v, bx + 6, l.ly - bh / 2 + 12 + nl.length * 11)
+      nl.forEach((s, i) => doc.text(s, bx + 16, l.ly - bh / 2 + 12 + i * 11))
+      doc.text(v, bx + 16, l.ly - bh / 2 + 12 + nl.length * 11)
     })
   }
   const pieHeader = (t: string, yy: number) => {
@@ -549,7 +685,6 @@ export async function exportPortfolioReview(r: ReportInput) {
   wordmark(W / 2, 462, 24, true)
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(9)
-  doc.text('Wealth Management Solutions', W / 2, 478, { align: 'center' })
 
   const safe = r.investor.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'Investor'
   doc.save(`${safe}_Portfolio_Review.pdf`)

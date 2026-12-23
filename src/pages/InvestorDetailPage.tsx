@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { ArrowLeft, CalendarDays, Download, Landmark, NotebookPen, RefreshCw, Sparkles, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Download, Landmark, NotebookPen, RefreshCw, Share2, Sparkles, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AppShell } from '@/components/AppShell'
+import { ShareDialog } from '@/components/ShareUi'
 import {
   ColumnChart,
   DonutChart,
@@ -235,6 +236,7 @@ export function InvestorDetailPage() {
   const [navBusy, setNavBusy] = useState(false)
   const [criticBusy, setCriticBusy] = useState(false)
   const [notesOpen, setNotesOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
   const [notesExpanded, setNotesExpanded] = useState(false)
   const [exporting, setExporting] = useState<'pdf' | 'ppt' | null>(null)
 
@@ -250,9 +252,10 @@ export function InvestorDetailPage() {
           navDate: data.holdings.map((h) => h.nav_date).filter((d): d is string => !!d).sort().at(-1) ?? null,
           holdings: data.holdings,
           transactions: data.transactions,
-          byAmc: charts.byAmc,
+          // same coloring as the pies on this page (red shades above the concentration limit)
+          byAmc: flagConcentration(charts.byAmc),
           byCategory: charts.byCategory,
-          bySubCategory: charts.bySubCategory,
+          bySubCategory: flagConcentration(charts.bySubCategory),
           perf: charts.perf,
           aiPoints: (data.ai_notes ?? '')
             .split('\n')
@@ -473,6 +476,14 @@ export function InvestorDetailPage() {
           <Button
             size="sm"
             variant="outline"
+            onClick={() => setShareOpen(true)}
+            title="Invite another account to view and edit this investor"
+          >
+            <Share2 className="size-4" /> Share
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
             onClick={openNotes}
             title="Write advisory notes for this investor"
           >
@@ -520,6 +531,7 @@ export function InvestorDetailPage() {
         </>
       }
     >
+      <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} investorId={data.id} investorName={data.name} />
       <Link to="/app/users" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> Main board
       </Link>

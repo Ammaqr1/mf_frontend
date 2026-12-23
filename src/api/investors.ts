@@ -148,3 +148,32 @@ export type AddedBy = {
 export function getAddedBy(id: string) {
   return apiRequest<AddedBy>(`/api/v1/users/${id}/added-by`, { method: 'GET' }, true)
 }
+
+export type Share = { id: string; status: 'pending' | 'accepted'; name: string; email: string }
+export type IncomingInvite = {
+  id: string
+  investor: { id: string; name: string | null; pan: string | null }
+  invited_by: Account
+  created_at: string
+}
+
+export const listShares = (id: string) =>
+  apiRequest<Share[]>(`/api/v1/users/${id}/shares`, { method: 'GET' }, true)
+
+export const inviteToInvestor = (id: string, email: string) =>
+  apiRequest<Share>(`/api/v1/users/${id}/shares`, { method: 'POST', body: JSON.stringify({ email }) }, true)
+
+export const revokeShare = (id: string, shareId: string) =>
+  apiRequest<void>(`/api/v1/users/${id}/shares/${shareId}`, { method: 'DELETE' }, true)
+
+export const listIncomingInvites = () =>
+  apiRequest<IncomingInvite[]>('/api/v1/users/shares/incoming', { method: 'GET' }, true)
+
+export const acceptInvite = (shareId: string) =>
+  apiRequest<unknown>(`/api/v1/users/shares/${shareId}/accept`, { method: 'POST' }, true)
+
+export const declineInvite = (shareId: string) =>
+  apiRequest<void>(`/api/v1/users/shares/${shareId}/decline`, { method: 'POST' }, true)
+
+export const listShareCandidates = (id: string) =>
+  apiRequest<Account[]>(`/api/v1/users/${id}/share-candidates`, { method: 'GET' }, true)
