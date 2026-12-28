@@ -9,6 +9,7 @@ import { LabelsPage } from './pages/LabelsPage'
 import { UploadActivityPage } from './pages/UploadActivityPage'
 import { InvestorDetailPage } from './pages/InvestorDetailPage'
 import { PromptsPage } from './pages/PromptsPage'
+import { AiModelPage } from './pages/AiModelPage'
 import { PendingApprovalPage } from './pages/PendingApprovalPage'
 import { LoginPage } from './pages/LoginPage'
 import { SignupPage } from './pages/SignupPage'
@@ -77,6 +78,14 @@ export default function App() {
           element={
             <RequireAuth>
               <PromptsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/app/ai-model"
+          element={
+            <RequireAuth>
+              <AiModelPage />
             </RequireAuth>
           }
         />

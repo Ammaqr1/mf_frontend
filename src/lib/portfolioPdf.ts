@@ -1,5 +1,7 @@
 import type { jsPDF as JsPDF } from 'jspdf'
-import logoUrl from '@/assets/sql_logo.jpeg'
+import logoUrl from '@/assets/logo.png'
+import sansUrl from '@/assets/fonts/Poppins-Light.ttf?url'
+import serifUrl from '@/assets/fonts/AbrilFatface-Regular.ttf?url'
 import type { Holding, Transaction } from '@/api/investors'
 import { PALETTE } from '@/components/charts'
 
@@ -70,29 +72,33 @@ const p2 = (v: number) => `${v.toFixed(2)}%`
 const fmtDate = (t: number | null) =>
   t == null ? '—' : new Date(t).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' }).replace(/ /g, '-')
 
-async function loadLogo(): Promise<string | null> {
-  try {
-    const img = new Image()
-    img.src = logoUrl
-    await img.decode()
-    // crop to the gold mark: the source has a white margin and a thin frame
-    const sx = img.width * 0.19, sy = img.height * 0.2, sw = img.width * 0.66, sh = img.width * 0.66
-    const c = document.createElement('canvas')
-    c.width = c.height = 300
-    const g = c.getContext('2d')!
-    g.fillStyle = `rgb(${C.bg.join(',')})`
-    g.fillRect(0, 0, 300, 300)
-    g.drawImage(img, sx, sy, sw, sh, 0, 0, 300, 300)
-    return c.toDataURL('image/jpeg', 0.95)
-  } catch {
-    return null
-  }
+async function loadPng(url: string): Promise<string> {
+  const img = new Image()
+  img.src = url
+  await img.decode()
+  const c = document.createElement('canvas')
+  c.width = img.width
+  c.height = img.height
+  c.getContext('2d')!.drawImage(img, 0, 0)
+  return c.toDataURL('image/png')
+}
+
+async function loadFontB64(url: string): Promise<string> {
+  const buf = new Uint8Array(await (await fetch(url)).arrayBuffer())
+  let bin = ''
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
+  return btoa(bin)
 }
 
 export async function exportPortfolioReview(r: ReportInput) {
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ unit: 'pt', format: 'a4' })
-  const logo = await loadLogo()
+  const logo = await loadPng(logoUrl)
+  const [sansB64, serifB64] = await Promise.all([loadFontB64(sansUrl), loadFontB64(serifUrl)])
+  doc.addFileToVFS('Poppins-Light.ttf', sansB64)
+  doc.addFont('Poppins-Light.ttf', 'SLSans', 'normal')
+  doc.addFileToVFS('AbrilFatface-Regular.ttf', serifB64)
+  doc.addFont('AbrilFatface-Regular.ttf', 'SLSerif', 'normal')
   const rgb = (c: readonly number[]) => c as [number, number, number]
   const fill = (c: readonly number[]) => doc.setFillColor(...rgb(c))
   const ink = (c: readonly number[]) => doc.setTextColor(...rgb(c))
@@ -105,23 +111,23 @@ export async function exportPortfolioReview(r: ReportInput) {
   // "SQUARE LEAGUE" wordmark, centred at cx
   const wordmark = (cx: number, y: number, size: number, light = false) => {
     const sq = 'SQUARE '
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(size)
+    const fs = size * 1.15
+    doc.setFontSize(fs)
+    doc.setFont('SLSans', 'normal')
     const w1 = doc.getTextWidth(sq)
-    doc.setFont('times', 'bold')
+    doc.setFont('SLSerif', 'normal')
     const w2 = doc.getTextWidth('LEAGUE')
-    const icon = size * 1.1
-    const total = w1 + icon + 4 + w2
-    let x = cx - total / 2
+    const icon = fs * 1.05
+    const gap = fs * 0.3
+    let x = cx - (w1 + w2 + gap + icon) / 2
     ink(light ? C.onGold : C.dark)
-    doc.setFont('helvetica', 'bold')
+    doc.setFont('SLSans', 'normal')
     doc.text(sq, x, y)
     x += w1
-    if (logo) doc.addImage(logo, 'JPEG', x, y - icon * 0.85, icon, icon)
-    x += icon + 4
-    ink(light ? C.onGold : C.gold)
-    doc.setFont('times', 'bold')
+    doc.setFont('SLSerif', 'normal')
     doc.text('LEAGUE', x, y)
+    x += w2 + gap
+    doc.addImage(logo, 'PNG', x, y - icon * 0.85, icon, icon)
   }
   const chrome = () => {
     pageBg()

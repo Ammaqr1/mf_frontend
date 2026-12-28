@@ -5,13 +5,14 @@ import {
   FileText,
   Home,
   LogOut,
+  Cpu,
   MessageSquareText,
   ShieldCheck,
   Tags,
   Users,
   type LucideIcon,
 } from 'lucide-react'
-import logo from '@/assets/sql_logo.jpeg'
+import logo from '@/assets/logo.png'
 import {
   Sidebar,
   SidebarContent,
@@ -67,6 +68,7 @@ export function AppShell({ children, title, actions }: AppShellProps) {
             { label: 'Admin', to: '/app/admin', icon: ShieldCheck, end: true },
             { label: 'Upload activity', to: '/app/admin/uploads', icon: BarChart3 },
             { label: 'Prompts', to: '/app/prompts', icon: MessageSquareText },
+            { label: 'AI model', to: '/app/ai-model', icon: Cpu },
           ],
         },
       ]
@@ -87,7 +89,7 @@ export function AppShell({ children, title, actions }: AppShellProps) {
                   <img
                     src={logo}
                     alt="Square League"
-                    className="size-8 rounded-md object-cover"
+                    className="size-8 object-contain"
                   />
                   <span className="font-[family-name:var(--font-display)] text-lg font-extrabold tracking-tight">
                     Finsights

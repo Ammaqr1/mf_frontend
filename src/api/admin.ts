@@ -45,6 +45,26 @@ export function saveSettings(settings: AdminSettings) {
   })
 }
 
+export type AiModel = {
+  id: string
+  name: string
+  input: number | null // USD per 1M input tokens
+  output: number | null // USD per 1M output tokens
+  note: string
+}
+export type AiModelSettings = { model: string; models: AiModel[] }
+
+export function getAiModel() {
+  return apiRequest<AiModelSettings>('/api/v1/admin/ai-model', { method: 'GET' })
+}
+
+export function saveAiModel(model: string) {
+  return apiRequest<AiModelSettings>('/api/v1/admin/ai-model', {
+    method: 'PUT',
+    body: JSON.stringify({ model }),
+  })
+}
+
 export type UploadStats = {
   id: string
   name: string

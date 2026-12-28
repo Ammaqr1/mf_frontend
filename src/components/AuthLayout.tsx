@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import logo from '@/assets/sql_logo.jpeg'
+import logo from '@/assets/logo.png'
 import {
   Card,
   CardContent,
@@ -34,7 +34,7 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
             <img
               src={logo}
               alt="Square League"
-              className="size-11 rounded-xl bg-white object-cover ring-1 ring-[rgba(108,94,64,0.8)]"
+              className="size-11 object-contain"
             />
             <div className="leading-tight">
               <p className="font-[family-name:var(--font-display)] text-xl font-extrabold tracking-tight">
@@ -74,7 +74,7 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
       <section className="flex items-center justify-center bg-background px-6 py-10">
         <div className="w-full max-w-md animate-in fade-in slide-in-from-bottom-3 duration-700">
           <div className="mb-6 flex items-center gap-3 lg:hidden">
-            <img src={logo} alt="Square League" className="size-10 rounded-lg object-cover" />
+            <img src={logo} alt="Square League" className="size-10 object-contain" />
             <p className="font-[family-name:var(--font-display)] text-2xl font-extrabold tracking-tight text-foreground">
               Finsights
             </p>
